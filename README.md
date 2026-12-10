@@ -1,81 +1,129 @@
 # Hi!Cal v2
 
-Situs kalori dan resep rumahan Indonesia, dalam Bahasa Indonesia dan English. Kamu bisa mencari kalori makanan sehari-hari, membaca gizinya dalam format label "Informasi Nilai Gizi" ala BPOM, menghitung kebutuhan energi, mencatat makanan harian, dan memasak resep dengan takaran yang bisa disesuaikan.
+Calories and home recipes for Indonesian food, in English and Bahasa Indonesia. Look up the calories in everyday dishes, read their nutrition on an Indonesian-style "Nutrition Information" label (BPOM format), work out how much energy you need, log what you eat each day, and cook recipes with servings you can scale.
 
-v2 adalah desain ulang total dari versi pertama. Versi pertama tetap ada di branch `main`.
+v2 is a complete redesign of the first version, which is still on the `main` branch.
 
-## Halaman
+![Hi!Cal home page: "How many calories on your plate?" with a search box and a nutrition label for nasi goreng](docs/screenshots/home.png)
 
-| Halaman | Isi |
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/foods.png" alt="Food calories list with search, sorting, category filters and food cards"></td>
+    <td width="50%"><img src="docs/screenshots/food-detail.jpg" alt="Beef rendang detail page with photo and nutrition label"></td>
+  </tr>
+  <tr>
+    <td><b>Food calories</b>: search, sort, filter by category, card or table view</td>
+    <td><b>Food detail</b>: nutrition label for any amount, with sources</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/recipes.jpg" alt="Recipe list with today's pick, sweet soy grilled chicken"></td>
+    <td><img src="docs/screenshots/recipe.png" alt="Village-style nasi goreng recipe with prep and cook times and a servings control"></td>
+  </tr>
+  <tr>
+    <td><b>Recipes</b>: search by dish or by what's in your kitchen</td>
+    <td><b>Recipe</b>: scalable servings, ingredient checklist, cook mode</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/calculator.png" alt="Energy needs calculator showing a daily target of 2,380 kcal"></td>
+    <td><img src="docs/screenshots/journal.png" alt="Food journal for today with meals and a summary against the daily target"></td>
+  </tr>
+  <tr>
+    <td><b>Calculator</b>: daily energy needs, BMI and macro targets</td>
+    <td><b>Journal</b>: meals by day, totals against your target</td>
+  </tr>
+</table>
+
+### On a phone
+
+<p align="center">
+  <img src="docs/screenshots/m-food-dark.png" width="260" alt="Chicken satay detail page on a phone, dark theme">
+  <img src="docs/screenshots/m-cook.png" width="260" alt="Cook mode on a phone: step 1 of 7, boil the chicken, with a 30-minute timer">
+  <img src="docs/screenshots/m-journal.png" width="260" alt="Food journal on a phone, dark theme, 82% of the daily target">
+</p>
+
+Every page works on small screens and has a light and a dark theme.
+
+## Pages
+
+| Page | What it does |
 |---|---|
-| `index.html` | Beranda: pencarian makanan, label gizi interaktif, makanan sehari-hari, kebutuhan harian, resep pilihan |
-| `kalori.html` | Daftar 50 makanan dan minuman: cari (tahan salah ketik), filter kategori, urutkan, tampilan kartu atau tabel |
-| `makanan.html?id=…` | Detail makanan: label gizi per porsi atau per gram, berapa lama membakarnya, perbandingan dengan makanan lain |
-| `resep.html` | Daftar resep: cari berdasarkan nama atau bahan, filter tingkat kesulitan dan waktu |
-| `masak.html?id=…` | Detail resep: takaran 1–24 porsi, daftar bahan yang bisa dicentang, timer per langkah, mode masak layar penuh, gizi per porsi |
-| `kalkulator.html` | Kebutuhan energi harian (Mifflin–St Jeor × tingkat aktivitas), IMT, target makro; target bisa disimpan dan dipakai di semua halaman |
-| `jurnal.html` | Jurnal makan per hari dan per waktu makan, ringkasan terhadap target, grafik 7 hari, ekspor/impor JSON |
+| `index.html` | Home: food search, interactive nutrition label, everyday foods, daily needs, featured recipes |
+| `kalori.html` | 50 foods and drinks: typo-tolerant search, category filters, sorting, card or table view |
+| `makanan.html?id=…` | Food detail: nutrition label per serving or per gram, how long it takes to burn off, comparison with another food |
+| `resep.html` | Recipe list: search by name or ingredient, filter by difficulty and time |
+| `masak.html?id=…` | Recipe detail: 1 to 24 servings, ingredient checklist, a timer for each step, full-screen cook mode, nutrition per serving |
+| `kalkulator.html` | Daily energy needs (Mifflin–St Jeor × activity level), BMI and macro targets. A saved target is used on every page |
+| `jurnal.html` | Food journal by day and by meal, summary against your target, 7-day chart, JSON export and import |
 
-## Cara menjalankan
+## Running it
 
-Tidak perlu build atau instalasi. Pilih salah satu:
+There is nothing to build or install. Either:
 
-- Buka `index.html` langsung di browser (bisa dari `file://`).
-- Atau jalankan server statis dari root repo, lalu buka `http://localhost:8000/`:
+- Open `index.html` directly in a browser (it works from `file://`).
+- Or serve the repo root and open `http://localhost:8000/`:
   ```sh
   python3 -m http.server 8000
   ```
-- Di GitHub Pages, situs jalan apa adanya dari root branch ini.
+- On GitHub Pages, the site runs as is from the root of this branch.
 
-## Bahasa
+## Languages
 
-Situs tersedia dalam Bahasa Indonesia dan English. Bahasa dipilih otomatis sebelum halaman tampil, dengan urutan:
+The site is available in Bahasa Indonesia and English. The language is chosen before the page renders, in this order:
 
-1. Parameter `?lang=id` atau `?lang=en` di URL. Pilihan ini disimpan.
-2. Pilihan yang pernah disimpan (`hical.v2.lang` di `localStorage`).
-3. Zona waktu perangkat. Zona waktu Indonesia (WIB, WITA, WIT) memakai Bahasa Indonesia, zona lain memakai English.
-4. Bahasa browser, kalau zona waktu tidak terbaca.
+1. `?lang=id` or `?lang=en` in the URL. This choice is saved.
+2. A previously saved choice (`hical.v2.lang` in `localStorage`).
+3. The device's time zone. Indonesian time zones (WIB, WITA, WIT) get Bahasa Indonesia; every other time zone gets English.
+4. The browser language, if the time zone can't be read.
 
-Deteksi memakai zona waktu, bukan alamat IP, jadi tidak ada layanan luar yang dipanggil dan tetap jalan offline. Hasil deteksi otomatis tidak disimpan.
+Detection uses the time zone, not the IP address, so no outside service is called and it works offline. An automatically detected language is not saved.
 
-Pengunjung bisa ganti bahasa lewat tombol globe (ID/EN) di header, di menu HP, atau di footer. Pilihan itu disimpan dan berlaku di semua halaman.
+Visitors can switch with the globe button (ID/EN) in the header, in the phone menu, or in the footer. The choice is saved and applies on every page.
 
-Untuk menambah atau mengubah teks:
+<p align="center">
+  <img src="docs/screenshots/m-home-id.png" width="260" alt="Home page in Bahasa Indonesia: Berapa kalori di piringmu?">
+  <img src="docs/screenshots/m-home.png" width="260" alt="Home page in English: How many calories on your plate?">
+  <img src="docs/screenshots/m-menu.png" width="260" alt="Phone menu with the language switch: Bahasa Indonesia or English">
+</p>
 
-- Teks antarmuka memakai `HiCal.t('teks Indonesia')`. Terjemahan English-nya ada di `assets/js/i18n/en-core.js` (bersama) dan `en-<halaman>.js`. Markup statis memakai atribut `data-i18n`, `data-i18n-html`, dan `data-i18n-attr`.
-- Data makanan, resep, dan acuan gizi diterjemahkan lewat `assets/js/data-*-en.js`. Nama asli Indonesia tetap disimpan, jadi pencarian dalam mode English tetap menemukan "nasi goreng" maupun "fried rice".
-- Buka halaman dengan `?lang=en`, lalu cek `HiCal.i18n.missing` (teks belum diterjemahkan) dan `HiCal.i18n.missingData` (data belum diterjemahkan) di console. Keduanya harus kosong.
+To add or change text:
 
-## Data dan perhitungan
+- Interface text goes through `HiCal.t('Indonesian source text')`, with the Indonesian string as the key. The English translations are in `assets/js/i18n/en-core.js` (shared) and `en-<page>.js`. Static markup uses the `data-i18n`, `data-i18n-html` and `data-i18n-attr` attributes.
+- Food, recipe and reference data are translated in `assets/js/data-*-en.js`. The original Indonesian names are kept, so an English search finds both "fried rice" and "nasi goreng".
+- Open a page with `?lang=en` and check `HiCal.i18n.missing` (untranslated text) and `HiCal.i18n.missingData` (untranslated data) in the console. Both should be empty.
 
-- **Gizi makanan:** per 100 g (atau 100 ml), terutama dari TKPI (Tabel Komposisi Pangan Indonesia) 2017, sebagian dari USDA FoodData Central dan label kemasan. Sumber tiap makanan tercantum di halaman detailnya.
-- **%AKG:** dihitung terhadap Acuan Label Gizi BPOM No. 10 Tahun 2026 (2.150 kkal), atau terhadap target pribadi kalau sudah disimpan di kalkulator.
-- **Batas gula:** 50 g/hari (Permenkes No. 30 Tahun 2013).
-- **Kategori IMT:** Permenkes No. 41 Tahun 2014.
-- **Kebutuhan energi:** Mifflin–St Jeor (1990).
-- **Energi aktivitas:** nilai MET dari 2024 Adult Compendium of Physical Activities.
+## Data and calculations
 
-Angka di situs ini adalah perkiraan untuk orang dewasa sehat, bukan nasihat medis.
+- **Food nutrition:** per 100 g (or 100 ml), mostly from TKPI (the Indonesian Food Composition Table) 2017, with some from USDA FoodData Central and package labels. Each food's page lists its source.
+- **% Daily Value (%AKG):** calculated against BPOM's nutrition label reference, Regulation No. 10 of 2026 (2,150 kcal), or against your personal target once you save one in the calculator.
+- **Sugar limit:** 50 g a day (Indonesian Ministry of Health Regulation No. 30 of 2013).
+- **BMI categories:** Indonesian Ministry of Health Regulation No. 41 of 2014.
+- **Energy needs:** Mifflin–St Jeor (1990).
+- **Activity energy:** MET values from the 2024 Adult Compendium of Physical Activities.
 
-## Privasi
+The numbers on this site are estimates for healthy adults, not medical advice.
 
-Profil, target, jurnal, dan daftar makanan yang terakhir dilihat hanya disimpan di `localStorage` browser kamu (awalan `hical.v2.`). Tidak ada data yang dikirim ke server. Gunakan ekspor JSON di halaman jurnal untuk cadangan atau pindah perangkat.
+## Privacy
 
-## Struktur
+Your profile, target, journal and recently viewed foods are stored only in your browser's `localStorage` (prefix `hical.v2.`). Nothing is sent to a server. Use the JSON export on the journal page to back up your data or move it to another device.
+
+## Project structure
 
 ```
 .
-├── *.html                  7 halaman
+├── *.html                  the 7 pages
+├── docs/screenshots/       images for this README
 └── assets/
-    ├── css/hical.css       design system (token warna, tipografi, komponen, tema terang/gelap)
-    ├── css/pages/*.css     gaya khusus tiap halaman
-    ├── js/core.js          API bersama window.HiCal: pencarian, perhitungan, penyimpanan, header/footer, komponen UI
-    ├── js/data-*.js        data makanan, resep, dan acuan gizi
-    ├── js/data-*-en.js     terjemahan English untuk data di atas
-    ├── js/i18n/en-*.js     kamus English untuk teks antarmuka
-    ├── js/pages/*.js       logika tiap halaman
-    ├── fonts/              Archivo dan Plus Jakarta Sans (lisensi SIL OFL, teks lisensi disertakan)
-    └── img/                foto AVIF + JPEG
+    ├── css/hical.css       design system (color tokens, type, components, light and dark themes)
+    ├── css/pages/*.css     page-specific styles
+    ├── js/core.js          shared window.HiCal API: search, calculations, storage, header and footer, UI components, i18n
+    ├── js/data-*.js        food, recipe and nutrition reference data
+    ├── js/data-*-en.js     English translations of that data
+    ├── js/i18n/en-*.js     English dictionaries for the interface text
+    ├── js/pages/*.js       logic for each page
+    ├── fonts/              Archivo and Plus Jakarta Sans (SIL OFL, license texts included)
+    └── img/                photos in AVIF and JPEG
 ```
 
-Semua skrip adalah skrip biasa (bukan modul) dan data dimuat sebagai variabel global. Karena itu situs tetap jalan saat dibuka langsung dari `file://`.
+All scripts are classic scripts (not modules), and the data loads as global variables, so the site still works when opened directly from `file://`.

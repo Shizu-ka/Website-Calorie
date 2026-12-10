@@ -6,12 +6,18 @@
   var FEATURED = ['rendang-sapi', 'nasi-goreng', 'kopi-susu-gula-aren', 'gado-gado', 'martabak-manis', 'bakso', 'sate-ayam'];
   // a fixed everyday selection, not measured: the site collects no search data
   var EVERYDAY = ['nasi-putih', 'nasi-goreng', 'rendang-sapi', 'gado-gado', 'bakso', 'sate-ayam', 'tempe-goreng', 'es-teh-manis'];
-  var TRY = ['nasi goreng', 'bakso', 'es kopi susu', 'pisang goreng'];
+  // English suggests words its own food names and aliases match ("fried rice" finds nasi goreng)
+  var TRY = H.lang === 'en' ? ['fried rice', 'satay', 'iced latte', 'banana fritter'] : ['nasi goreng', 'bakso', 'es kopi susu', 'pisang goreng'];
+  // role: the Indonesian text, translated where it is shown
   var PERSONAS = [
-    { who: 'Rina, 21 tahun', role: 'Mahasiswi, jarang olahraga', sex: 'f', age: 21, height: 155, weight: 50, factor: 1.2 },
-    { who: 'Budi, 34 tahun', role: 'Karyawan, olahraga 3× seminggu', sex: 'm', age: 34, height: 168, weight: 65, factor: 1.55 },
-    { who: 'Dimas, 26 tahun', role: 'Kurir motor, aktif seharian', sex: 'm', age: 26, height: 170, weight: 62, factor: 1.725 }
+    { name: 'Rina', role: 'Mahasiswi, jarang olahraga', sex: 'f', age: 21, height: 155, weight: 50, factor: 1.2 },
+    { name: 'Budi', role: 'Karyawan, olahraga 3× seminggu', sex: 'm', age: 34, height: 168, weight: 65, factor: 1.55 },
+    { name: 'Dimas', role: 'Kurir motor, aktif seharian', sex: 'm', age: 26, height: 170, weight: 62, factor: 1.725 }
   ];
+  /** a food's name as HTML: in English an untranslated (Indonesian) name is marked lang="id" */
+  function nameHtml(f) {
+    return H.i18n.idLangAttr(f.name, f.nameId) ? '<span lang="id">' + H.esc(f.name) + '</span>' : H.esc(f.name);
+  }
 
   function pickFoods(ids, n) {
     var list = ids.map(H.foodById).filter(Boolean);
@@ -29,12 +35,13 @@
     var featured = pickFoods(FEATURED);
     if (!featured.length) featured = H.foods.slice(0, 5);
     if (!featured.length) return;
-    // paused: pointer or focus inside the label (temporary); stopped: the user pressed "Jeda contoh"
+    // paused: pointer or focus inside the label (temporary); stopped: the user pressed "Jeda contoh" (pause)
     var idx = 0, shown = null, timer = null, paused = false, stopped = false, userTyped = false;
 
     function heroLabelHTML(food) {
       return H.ui.nutritionLabel(H.nutrients(food), {
-        name: food.name, serving: H.portionText(food), sticker: true, level: 2
+        name: food.name, nameLang: H.i18n.idLangAttr(food.name, food.nameId) ? 'id' : undefined,
+        serving: H.portionText(food), sticker: true, level: 2
       });
     }
     function show(food, prefix) {
@@ -46,9 +53,9 @@
         lbl.classList.add('is-stamping');
         lbl.addEventListener('animationend', function () { lbl.classList.remove('is-stamping'); }, { once: true });
       }
-      cap.innerHTML = '<span>' + (prefix || 'Contoh') + ': <b>' + H.esc(food.name) + '</b></span>' +
-        '<a class="link-arrow" href="makanan.html?id=' + encodeURIComponent(food.id) + '">Lihat detail<span class="visually-hidden"> ' +
-        H.esc(food.name) + '</span> ' + H.ui.icon('arrow-right') + '</a>';
+      cap.innerHTML = '<span>' + H.t(prefix || 'Contoh') + ': <b>' + nameHtml(food) + '</b></span>' +
+        '<a class="link-arrow" href="makanan.html?id=' + encodeURIComponent(food.id) + '">' + H.t('Lihat detail') + '<span class="visually-hidden"> ' +
+        nameHtml(food) + '</span> ' + H.ui.icon('arrow-right') + '</a>';
     }
 
     // on phones the label sits in the page flow: keep room for the tallest featured label, so the rotation never
@@ -82,7 +89,7 @@
     var toggle = H.$('[data-hero-toggle]');
     function renderToggle() {
       toggle.setAttribute('aria-pressed', String(stopped));
-      toggle.innerHTML = H.ui.icon(stopped ? 'play' : 'pause') + '<span>' + (stopped ? 'Putar contoh' : 'Jeda contoh') + '</span>';
+      toggle.innerHTML = H.ui.icon(stopped ? 'play' : 'pause') + '<span>' + H.t(stopped ? 'Putar contoh' : 'Jeda contoh') + '</span>';
     }
     if (timer && toggle) {
       toggle.hidden = false;
@@ -101,7 +108,7 @@
     ['mouseleave', 'focusout'].forEach(function (ev) { heroLabel.addEventListener(ev, function () { paused = false; }); });
 
     H.ui.combobox(input, {
-      label: 'Saran makanan',
+      label: H.t('Saran makanan'),
       search: function (q) {
         var res = H.searchFoods(q, { limit: 7 }).map(function (r) { return r.item; });
         userTyped = !!q.trim();
@@ -110,7 +117,7 @@
       },
       render: H.ui.foodOption,
       empty: function (q) {
-        return 'Belum ada “' + H.esc(q) + '” di database. Coba nama lain, misalnya “ayam” atau “nasi”.';
+        return H.t('Belum ada “{q}” di database. Coba nama lain, misalnya “ayam” atau “nasi”.', { q: H.esc(q) });
       },
       onPick: function (f) { location.href = 'makanan.html?id=' + encodeURIComponent(f.id); },
       onSubmit: function (q) {
@@ -138,7 +145,7 @@
   function initEveryday() {
     H.$('[data-popular]').innerHTML = pickFoods(EVERYDAY, 8).map(H.ui.foodTile).join('');
     var all = H.$('[data-all-foods]');
-    if (all && H.foods.length) all.firstChild.textContent = 'Lihat semua ' + H.foods.length + ' makanan ';
+    if (all && H.foods.length) all.firstChild.textContent = H.t('Lihat semua {n} makanan', { n: H.foods.length }) + ' ';
     renderRecent();
   }
   /** also runs after Back (bfcache) and when another tab opens a food */
@@ -147,8 +154,8 @@
     if (!box) return;
     var recent = H.recent.list().slice(0, 6);
     H.$('[data-recent-list]').innerHTML = recent.map(function (f) {
-      return '<a class="chip" href="makanan.html?id=' + encodeURIComponent(f.id) + '">' + H.esc(f.name) +
-        ' <span class="chip__count">' + H.fmt(H.nutrients(f).kcal) + ' kkal</span></a>';
+      return '<a class="chip" href="makanan.html?id=' + encodeURIComponent(f.id) + '">' + nameHtml(f) +
+        ' <span class="chip__count">' + H.fmt(H.nutrients(f).kcal) + ' ' + H.t('kkal') + '</span></a>';
     }).join('');
     box.hidden = !recent.length;
   }
@@ -162,22 +169,23 @@
     if (t.personal) {
       var today = H.journal.totals(H.journal.key());
       var pct = t.kcal ? Math.min(100, (today.kcal / t.kcal) * 100) : 0;
-      var left = t.kcal - today.kcal;
+      var left = t.kcal - today.kcal, kkal = H.t('kkal');
+      var kcalB = function (v) { return '<b class="tnum">' + H.fmt(v) + ' ' + kkal + '</b>'; };
       panel.innerHTML = '<div class="need-card">' +
-        '<p class="eyebrow">Target harianmu</p>' +
-        '<p class="need-card__big"><span class="num">' + H.fmt(t.kcal) + '</span> kkal</p>' +
-        '<div class="meter' + (left < 0 ? ' is-over' : '') + '" role="img" aria-label="Sudah ' + H.fmt(today.kcal) + ' dari ' + H.fmt(t.kcal) + ' kkal hari ini" style="--value:' + pct.toFixed(1) + '%"><span class="meter__fill"></span></div>' +
-        '<p class="need-card__row"><span>Hari ini <b class="tnum">' + H.fmt(today.kcal) + ' kkal</b></span><span>' +
-        (left >= 0 ? 'Sisa <b class="tnum">' + H.fmt(left) + ' kkal</b>' : 'Lebih <b class="tnum">' + H.fmt(-left) + ' kkal</b>') + '</span></p></div>';
-      if (cta) cta.textContent = 'Ubah target';
+        '<p class="eyebrow">' + H.t('Target harianmu') + '</p>' +
+        '<p class="need-card__big"><span class="num">' + H.fmt(t.kcal) + '</span> ' + kkal + '</p>' +
+        '<div class="meter' + (left < 0 ? ' is-over' : '') + '" role="img" aria-label="' + H.t('Sudah {today} dari {target} kkal hari ini', { today: H.fmt(today.kcal), target: H.fmt(t.kcal) }) + '" style="--value:' + pct.toFixed(1) + '%"><span class="meter__fill"></span></div>' +
+        '<p class="need-card__row"><span>' + H.t('Hari ini') + ' ' + kcalB(today.kcal) + '</span><span>' +
+        (left >= 0 ? H.t('Sisa {kcal}', { kcal: kcalB(left) }) : H.t('Lebih {kcal}', { kcal: kcalB(-left) })) + '</span></p></div>';
+      if (cta) cta.textContent = H.t('Ubah target');
       return;
     }
-    if (cta) cta.textContent = 'Hitung kebutuhanmu';
-    panel.innerHTML = '<p class="eyebrow need__cap">Contoh perhitungan</p><ul class="personas" role="list">' +
+    if (cta) cta.textContent = H.t('Hitung kebutuhanmu');
+    panel.innerHTML = '<p class="eyebrow need__cap">' + H.t('Contoh perhitungan') + '</p><ul class="personas" role="list">' +
       PERSONAS.map(function (p) {
         var kcal = Math.round((H.calc.bmr(p) * p.factor) / 10) * 10;
-        return '<li class="persona"><div><p class="persona__who">' + H.esc(p.who) + '</p><p class="persona__role">' + H.esc(p.role) +
-          ' · ' + p.height + '&nbsp;cm, ' + p.weight + '&nbsp;kg</p></div><p class="persona__kcal"><span class="num">' + H.fmt(kcal) + '</span> kkal</p></li>';
+        return '<li class="persona"><div><p class="persona__who">' + H.esc(H.t('{name}, {age} tahun', { name: p.name, age: p.age })) + '</p><p class="persona__role">' + H.esc(H.t(p.role)) +
+          ' · ' + p.height + '&nbsp;cm, ' + p.weight + '&nbsp;kg</p></div><p class="persona__kcal"><span class="num">' + H.fmt(kcal) + '</span> ' + H.t('kkal') + '</p></li>';
       }).join('') + '</ul>';
   }
 

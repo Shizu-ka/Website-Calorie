@@ -4,7 +4,9 @@
   var H = window.HiCal;
 
   var MIN_SERV = 1, MAX_SERV = 24;
-  var STATUS = { running: 'Berjalan', paused: 'Dijeda', done: 'Selesai' };
+  // H.t: the key is the exact Indonesian text (English in assets/js/i18n/en-masak.js)
+  var STATUS = { running: H.t('Berjalan'), paused: H.t('Dijeda'), done: H.t('Selesai') };
+  var EN = H.lang === 'en';
 
   var recipe = null;   // current recipe
   var steps = [];      // recipe.steps (validated)
@@ -36,14 +38,28 @@
   }
   function minutesWords(m) {
     m = Math.round(m || 0);
-    if (m < 60) return m + ' menit';
+    if (m < 60) return H.t('{n} menit', { n: m });
     var h = Math.floor(m / 60), r = m % 60;
-    return h + ' jam' + (r ? ' ' + r + ' menit' : '');
+    return H.t('{n} jam', { n: h }) + (r ? ' ' + H.t('{n} menit', { n: r }) : '');
   }
   function fmtClock(ms) {
     var s = Math.max(0, Math.ceil(ms / 1000));
     var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
     return (h ? h + ':' + pad(m) : pad(m)) + ':' + pad(sec);
+  }
+  /** the number H.fmtQty shows (1.04 → 1), so English says "1 clove", not "1 cloves" */
+  function shownQty(q) {
+    var w = Math.floor(q + 1e-9), fr = q - w;
+    return fr < 0.06 && w ? w : fr > 0.94 ? w + 1 : q;
+  }
+  function isOne(n) { return n > 0 && n <= 1; }
+  /** unit word for `q`: Indonesian as is ("sdt"); English via H.unitLabel ("tsp", "3 cloves"), or a
+      per-ingredient word from en-masak.js ("bawang merah|unit:siung": "" → "6 shallots", not "6 cloves shallots") */
+  function unitWord(it, u, q) {
+    if (!EN || !u) return H.unitLabel(u, q);
+    var n = shownQty(q), ctx = it.nameId || '';
+    if (ctx && H.i18n.has(ctx + '|unit:' + u)) return H.t('unit:' + u, { n: n }, ctx);
+    return H.unitLabel(u, n);
   }
   /** scaled quantity text: "1½ sdt", "375 g" (small kg/l become g/ml), null when the recipe gives no amount */
   function amount(it, factor) {
@@ -53,12 +69,50 @@
     var u = it.unit || '';
     if (u === 'kg' && q < 1) { q *= 1000; u = 'g'; }
     else if (u === 'l' && q < 1) { q *= 1000; u = 'ml'; }
-    return H.fmtQty(q, u) + (u ? ' ' + u : '');
+    var w = unitWord(it, u, q);
+    return H.fmtQty(q, u) + (w ? ' ' + w : '');
+  }
+  /* English count nouns follow the scaled amount: "1 carrot" → "2 carrots", "2 potatoes" → "½ potato".
+     The overlay name is written for the recipe's own amount; only a change of number rewrites it. */
+  var SINGULAR_EN = { leaves: 'leaf', potatoes: 'potato', tomatoes: 'tomato', chilies: 'chili', chillies: 'chilli', mangoes: 'mango', halves: 'half', loaves: 'loaf' };
+  function singularEn(w) {
+    var lw = w.toLowerCase();
+    if (hasOwn(SINGULAR_EN, lw)) return SINGULAR_EN[lw];
+    if (/[^aeiou]ies$/.test(lw)) return w.slice(0, -3) + 'y';
+    if (/(ss|us|is)$/.test(lw)) return w; // "asam kandis" is not a plural
+    if (/(x|z|ch|sh|ss)es$/.test(lw)) return w.slice(0, -2);
+    return /s$/.test(lw) ? w.slice(0, -1) : w;
+  }
+  function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  /** same head rule as H.i18n.pluralizeHead: "makrut lime leaves" → "makrut lime leaf", "bay leaves (daun salam)" → "bay leaf (daun salam)" */
+  function singularizeHead(text) {
+    var cut = text.search(/\s*[,+(]|\s+(of|with|without|in|and|plus)\s/i);
+    var head = cut < 0 ? text : text.slice(0, cut), tail = cut < 0 ? '' : text.slice(cut);
+    return head.replace(/([A-Za-z]+)$/, function (w) { return singularEn(w); }) + tail;
+  }
+  /** the ingredient name to show at `factor`: Indonesian as is; English count nouns agree with the amount */
+  function ingName(it, factor) {
+    var name = String(it.name), q = Number(it.qty);
+    if (!EN || name === it.nameId || it.qty == null || it.qty === '' || !isFinite(q) || factor === 1) return name;
+    if (unitWord(it, it.unit || '', q) !== '') return name; // "3 cloves garlic": the unit carries the number
+    var was = isOne(shownQty(q)), now = isOne(shownQty(q * factor));
+    if (was === now) return name;
+    return now ? singularizeHead(name) : H.i18n.pluralizeHead(name);
+  }
+  /** escaped name; English marks the Indonesian name in brackets ("shrimp paste (terasi)") with lang="id" */
+  function ingNameHTML(it, f) {
+    var name = ingName(it, f), id = String(it.nameId || ''), tag = '(' + id + ')', at = name.lastIndexOf(tag);
+    if (!EN || !id || name === id || at < 0) return H.esc(name);
+    return H.esc(name.slice(0, at)) + '(' + H.i18n.idHtml(id) + ')' + H.esc(name.slice(at + tag.length));
   }
   function noteOf(it) {
     var n = String(it.note || '').trim();
-    return n.toLowerCase() === 'secukupnya' ? '' : n;
+    // English: the overlay's "as needed" note would repeat the quantity column
+    return n.toLowerCase() === 'secukupnya' || (EN && n.toLowerCase() === H.t('secukupnya').toLowerCase()) ? '' : n;
   }
+  /** the step title inside a sentence: Indonesian lowercases it ("Uleni adonan" → "timer uleni adonan");
+      English keeps it as is after a colon ("Timer: Knead the dough") */
+  function inSentence(s) { return EN ? String(s || '') : lcFirst(s); }
   function factor() { return servings / base; }
   function kcalPerServing() {
     var k = recipe.perServing && Number(recipe.perServing.kcal);
@@ -90,7 +144,7 @@
         itemsByKey[key] = it;
         items.push({ key: key, item: it });
       });
-      if (items.length) groups.push({ title: g.title || '', items: items });
+      if (items.length) groups.push({ title: g.title || '', titleId: g.titleId, items: items });
     });
     base = clampServ(r.servings) || 1;
   }
@@ -127,15 +181,15 @@
     return groups.map(function (g, gi) {
       var hid = prefix + 'g' + gi;
       return '<div class="ing-group">' +
-        (g.title ? '<h3 class="ing-group__title" id="' + hid + '">' + H.esc(g.title) + '</h3>' : '') +
+        (g.title ? '<h3 class="ing-group__title" id="' + hid + '"' + H.i18n.idLangAttr(g.title, g.titleId) + '>' + H.esc(g.title) + '</h3>' : '') +
         '<ul class="ing-list" role="list"' + (g.title ? ' aria-labelledby="' + hid + '"' : '') + '>' +
         g.items.map(function (x) {
           var it = x.item, amt = amount(it, f), note = noteOf(it);
           return '<li class="ing">' +
             '<label class="ing__row">' +
             '<input class="ing__check" type="checkbox" data-key="' + x.key + '">' +
-            '<span class="ing__qty' + (amt ? '' : ' ing__qty--free') + '" data-qty="' + x.key + '">' + H.esc(amt || 'secukupnya') + '</span>' +
-            '<span class="ing__text"><span class="ing__name">' + H.esc(it.name) + '</span>' +
+            '<span class="ing__qty' + (amt ? '' : ' ing__qty--free') + '" data-qty="' + x.key + '">' + H.esc(amt || H.t('secukupnya')) + '</span>' +
+            '<span class="ing__text"><span class="ing__name"' + H.i18n.idLangAttr(it.name, it.nameId) + '>' + ingNameHTML(it, f) + '</span>' +
             (note ? '<span class="ing__note">' + H.esc(note) + '</span>' : '') + '</span>' +
             '</label></li>';
         }).join('') + '</ul></div>';
@@ -144,17 +198,17 @@
 
   function timerHTML(i, large) {
     var st = steps[i], mins = Number(st.timerMinutes);
-    var name = H.esc(lcFirst(st.title || ('langkah ' + (i + 1))));
-    return '<div class="timer' + (large ? ' timer--lg' : '') + '" data-timer="' + i + '" data-state="idle" role="group" aria-label="Timer ' + name + '">' +
+    var name = H.esc(stepName(i));
+    return '<div class="timer' + (large ? ' timer--lg' : '') + '" data-timer="' + i + '" data-state="idle" role="group" aria-label="' + H.t('Timer {name}', { name: name }) + '">' +
       '<button type="button" class="btn btn--sm timer__start" data-t="start">' + H.ui.icon('timer') +
-      'Mulai timer ' + H.esc(H.fmtMinutes(mins)) + '<span class="visually-hidden"> untuk ' + name + '</span></button>' +
+      H.t('Mulai timer {time}', { time: H.esc(H.fmtMinutes(mins)) }) + '<span class="visually-hidden"> ' + H.t('untuk {name}', { name: name }) + '</span></button>' +
       '<div class="timer__run" hidden>' +
       '<div class="timer__readout"><span class="timer__time num" role="timer" aria-live="off">' + fmtClock(mins * 60000) + '</span>' +
       '<span class="timer__status">' + STATUS.running + '</span></div>' +
       '<div class="timer__ctrl">' +
-      '<button type="button" class="btn btn--sm" data-t="toggle">' + H.ui.icon('pause') + 'Jeda</button>' +
-      '<button type="button" class="btn btn--sm btn--ghost" data-t="restart">' + H.ui.icon('reset') + 'Ulangi</button>' +
-      '<button type="button" class="icon-btn timer__stop" data-t="stop" aria-label="Hentikan timer ' + name + '" title="Hentikan timer">' + H.ui.icon('x') + '</button>' +
+      '<button type="button" class="btn btn--sm" data-t="toggle">' + H.ui.icon('pause') + H.t('Jeda') + '</button>' +
+      '<button type="button" class="btn btn--sm btn--ghost" data-t="restart">' + H.ui.icon('reset') + H.t('Ulangi') + '</button>' +
+      '<button type="button" class="icon-btn timer__stop" data-t="stop" aria-label="' + H.t('Hentikan timer {name}', { name: name }) + '" title="' + H.t('Hentikan timer') + '">' + H.ui.icon('x') + '</button>' +
       '</div>' +
       '<div class="timer__bar" aria-hidden="true"><span></span></div>' +
       '</div></div>';
@@ -166,7 +220,7 @@
       return '<li class="step" id="langkah-' + (i + 1) + '">' +
         '<span class="step__n num" aria-hidden="true">' + (i + 1) + '</span>' +
         '<div class="step__body">' +
-        '<h3 class="step__title"><span class="visually-hidden">Langkah ' + (i + 1) + ': </span>' + H.esc(st.title || '') + '</h3>' +
+        '<h3 class="step__title"><span class="visually-hidden">' + H.t('Langkah {n}:', { n: i + 1 }) + ' </span>' + H.esc(st.title || '') + '</h3>' +
         (st.text ? '<p class="step__text">' + H.esc(st.text) + '</p>' : '') +
         (hasTimer ? timerHTML(i) : '') +
         '</div></li>';
@@ -177,7 +231,12 @@
   var labelShown = '';
   function labelHTML() {
     var ps = recipe.perServing || {};
-    return H.ui.nutritionLabel(ps, { name: recipe.title, serving: '1 porsi' + (Number(ps.grams) > 0 ? ' (± ' + H.fmt(ps.grams) + ' g)' : ''), level: 2 });
+    return H.ui.nutritionLabel(ps, {
+      name: recipe.title,
+      nameLang: H.i18n.idLangAttr(recipe.title, recipe.titleId) ? 'id' : '',
+      serving: H.t('1 porsi') + (Number(ps.grams) > 0 ? ' ' + H.t('(± {g} g)', { g: H.fmt(ps.grams) }) : ''),
+      level: 2
+    });
   }
   /** the target changed after load (saved in another tab, or Back from Kalkulator): redraw only the label */
   function refreshLabel() {
@@ -200,86 +259,95 @@
     var kcal = kcalPerServing();
     var food = r.foodId ? H.foodById(r.foodId) : null;
     var tips = (Array.isArray(r.tips) ? r.tips : []).filter(Boolean);
-    var eyebrow = [r.region, r.difficulty].filter(Boolean).map(H.esc).join(' · ');
+    // the difficulty is an Indonesian id ("Sedang"): only its label is translated
+    var eyebrow = [r.region, typeof r.difficulty === 'string' ? H.t(r.difficulty) : r.difficulty].filter(Boolean).map(H.esc).join(' · ');
+    var titleLang = H.i18n.idLangAttr(r.title, r.titleId);
+    var kkal = H.t('kkal');
     var hasWake = 'wakeLock' in navigator;
     // ingredients without an amount ("secukupnya", e.g. the rice served with soto) are not in the numbers
     var hasFree = groups.some(function (g) { return g.items.some(function (x) { return amount(x.item, 1) == null; }); });
     labelShown = labelHTML();
 
     var head = '<div class="wrap rhead-wrap">' +
-      '<nav class="crumbs" aria-label="Lokasi"><a href="resep.html">Resep</a><span aria-hidden="true">›</span><span aria-current="page">' + H.esc(r.title) + '</span></nav>' +
+      '<nav class="crumbs" aria-label="' + H.t('Lokasi') + '"><a href="resep.html">' + H.t('Resep') + '</a><span aria-hidden="true">›</span><span aria-current="page"' + titleLang + '>' + H.esc(r.title) + '</span></nav>' +
       '<div class="rhead' + (H.ui.hasImage(r.image) ? '' : ' rhead--cover') + '">' +
       '<div class="rhead__text">' +
       (eyebrow ? '<p class="eyebrow">' + eyebrow + '</p>' : '') +
-      '<h1 class="display h1 rhead__title">' + H.esc(r.title) + '</h1>' +
+      '<h1 class="display h1 rhead__title"' + titleLang + '>' + H.esc(r.title) + '</h1>' +
       (r.intro || r.blurb ? '<p class="lead rhead__intro">' + H.esc(r.intro || r.blurb) + '</p>' : '') +
       '</div>' +
       // no photo: a landscape motif, not the tall portrait slot a photo gets beside the title
       '<div class="rhead__media media-frame' + (H.ui.hasImage(r.image) ? '' : ' rhead__media--cover') + '">' + headMedia(r) + '</div>' +
       '<div class="rhead__facts">' +
       '<dl class="facts rfacts">' +
-      '<div><dt class="eyebrow">Persiapan</dt><dd>' + H.fmtMinutes(r.prepMinutes) + '</dd></div>' +
-      '<div><dt class="eyebrow">Memasak</dt><dd>' + H.fmtMinutes(r.cookMinutes) + '</dd></div>' +
-      '<div><dt class="eyebrow">Total</dt><dd>' + H.fmtMinutes(total) + '</dd></div>' +
-      '<div><dt class="eyebrow">Porsi</dt><dd data-fact-porsi>' + servings + ' porsi</dd></div>' +
-      '<div><dt class="eyebrow">Energi per porsi</dt><dd>' + (kcal == null ? '–' : H.fmt(kcal) + ' kkal') + '</dd></div>' +
+      '<div><dt class="eyebrow">' + H.t('Persiapan') + '</dt><dd>' + H.fmtMinutes(r.prepMinutes) + '</dd></div>' +
+      '<div><dt class="eyebrow">' + H.t('Memasak') + '</dt><dd>' + H.fmtMinutes(r.cookMinutes) + '</dd></div>' +
+      '<div><dt class="eyebrow">' + H.t('Total') + '</dt><dd>' + H.fmtMinutes(total) + '</dd></div>' +
+      '<div><dt class="eyebrow">' + H.t('Porsi', null, 'fakta') + '</dt><dd data-fact-porsi>' + H.t('{n} porsi', { n: servings }) + '</dd></div>' +
+      '<div><dt class="eyebrow">' + H.t('Energi per porsi') + '</dt><dd>' + (kcal == null ? '–' : H.fmt(kcal) + ' ' + kkal) + '</dd></div>' +
       '</dl>' +
       (steps.length ? '<div class="rhead__cta no-print">' +
-        '<button type="button" class="btn btn--primary" data-cook-open>' + H.ui.icon('maximize') + 'Mode masak</button>' +
-        '<p class="small muted">Satu langkah per layar dengan huruf besar' + (hasWake ? ', dan layar tidak meredup selama memasak.' : '.') + '</p>' +
-        '<a class="btn btn--ghost rhead__gizi" href="#gizi">' + H.ui.icon('chevron-down') + 'Info gizi</a>' +
+        '<button type="button" class="btn btn--primary" data-cook-open>' + H.ui.icon('maximize') + H.t('Mode masak') + '</button>' +
+        '<p class="small muted">' + (hasWake ? H.t('Satu langkah per layar dengan huruf besar, dan layar tidak meredup selama memasak.') : H.t('Satu langkah per layar dengan huruf besar.')) + '</p>' +
+        '<a class="btn btn--ghost rhead__gizi" href="#gizi">' + H.ui.icon('chevron-down') + H.t('Info gizi') + '</a>' +
         '</div>' : '') +
       '</div></div></div>';
 
     var ingCount = Object.keys(itemsByKey).length;
     var bahan = '<section class="rsec rsec--bahan" id="bahan" aria-labelledby="bahan-title">' +
-      '<div class="rsec__head"><h2 class="display h4" id="bahan-title">Bahan</h2>' +
-      '<p class="rsec__for" data-for>untuk ' + servings + ' porsi</p></div>' +
+      '<div class="rsec__head"><h2 class="display h4" id="bahan-title">' + H.t('Bahan') + '</h2>' +
+      '<p class="rsec__for" data-for>' + H.t('untuk {n} porsi', { n: servings }) + '</p></div>' +
       '<div class="scaler no-print">' +
       '<div class="scaler__ctl">' +
-      '<label class="scaler__label" for="porsi">Porsi<span class="visually-hidden"> (1 sampai 24)</span></label>' +
+      '<label class="scaler__label" for="porsi">' + H.t('Porsi') + '<span class="visually-hidden"> ' + H.t('(1 sampai 24)') + '</span></label>' +
       '<div class="stepper">' +
-      '<button type="button" data-serv="-1" aria-label="Kurangi porsi" aria-controls="porsi">' + H.ui.icon('minus') + '</button>' +
+      '<button type="button" data-serv="-1" aria-label="' + H.t('Kurangi porsi') + '" aria-controls="porsi">' + H.ui.icon('minus') + '</button>' +
       '<input class="stepper__value scaler__input" id="porsi" type="number" inputmode="numeric" min="' + MIN_SERV + '" max="' + MAX_SERV + '" step="1" value="' + servings + '">' +
-      '<button type="button" data-serv="1" aria-label="Tambah porsi" aria-controls="porsi">' + H.ui.icon('plus') + '</button>' +
+      '<button type="button" data-serv="1" aria-label="' + H.t('Tambah porsi') + '" aria-controls="porsi">' + H.ui.icon('plus') + '</button>' +
       '</div>' +
-      '<button type="button" class="btn btn--ghost btn--sm scaler__reset" data-serv-reset hidden>Kembali ke ' + base + ' porsi</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm scaler__reset" data-serv-reset hidden>' + H.t('Kembali ke {n} porsi', { n: base }) + '</button>' +
       '</div>' +
-      '<p class="scaler__total"><span class="eyebrow">Total resep</span><span class="scaler__kcal"><span class="num" data-total>' +
-      (kcal == null ? '–' : H.fmt(kcal * servings)) + '</span> kkal</span>' +
-      '<span class="scaler__math small" data-total-math>' + (kcal == null ? '' : servings + ' × ' + H.fmt(kcal) + ' kkal') + '</span></p>' +
+      '<p class="scaler__total"><span class="eyebrow">' + H.t('Total resep') + '</span><span class="scaler__kcal"><span class="num" data-total>' +
+      (kcal == null ? '–' : H.fmt(kcal * servings)) + '</span> ' + kkal + '</span>' +
+      '<span class="scaler__math small" data-total-math>' + (kcal == null ? '' : servings + ' × ' + H.fmt(kcal) + ' ' + kkal) + '</span></p>' +
       '</div>' +
       (ingCount ? '<div class="ing-tools no-print">' +
-        '<button type="button" class="btn btn--sm" data-copy>' + H.ui.icon('copy') + 'Salin daftar belanja</button>' +
-        '<button type="button" class="btn btn--sm btn--ghost" data-uncheck aria-disabled="true">' + H.ui.icon('reset') + 'Hapus centang</button>' +
+        '<button type="button" class="btn btn--sm" data-copy>' + H.ui.icon('copy') + H.t('Salin daftar belanja') + '</button>' +
+        '<button type="button" class="btn btn--sm btn--ghost" data-uncheck aria-disabled="true">' + H.ui.icon('reset') + H.t('Hapus centang') + '</button>' +
         '<p class="ing-tools__count small" data-check-count></p>' +
         '</div>' +
         '<div class="ing-groups" data-ing-main>' + ingredientList('m') + '</div>'
-        : '<p class="muted">Daftar bahan untuk resep ini belum tersedia.</p>') +
+        : '<p class="muted">' + H.t('Daftar bahan untuk resep ini belum tersedia.') + '</p>') +
       '</section>';
 
     var langkah = '<section class="rsec" id="langkah" aria-labelledby="langkah-title">' +
-      '<div class="rsec__head"><h2 class="display h4" id="langkah-title">Langkah</h2>' +
-      (steps.length ? '<button type="button" class="btn btn--sm no-print" data-cook-open>' + H.ui.icon('maximize') + 'Mode masak</button>' : '') +
+      '<div class="rsec__head"><h2 class="display h4" id="langkah-title">' + H.t('Langkah') + '</h2>' +
+      (steps.length ? '<button type="button" class="btn btn--sm no-print" data-cook-open>' + H.ui.icon('maximize') + H.t('Mode masak') + '</button>' : '') +
       '</div>' +
-      (steps.length ? '<ol class="steps" role="list">' + stepsHTML() + '</ol>' : '<p class="muted">Langkah memasak untuk resep ini belum tersedia.</p>') +
+      (steps.length ? '<ol class="steps" role="list">' + stepsHTML() + '</ol>' : '<p class="muted">' + H.t('Langkah memasak untuk resep ini belum tersedia.') + '</p>') +
       '</section>';
 
     var tipsHTML = tips.length ? '<section class="rsec" id="tips" aria-labelledby="tips-title">' +
-      '<div class="rsec__head"><h2 class="display h4" id="tips-title">Tips</h2></div>' +
+      '<div class="rsec__head"><h2 class="display h4" id="tips-title">' + H.t('Tips') + '</h2></div>' +
       '<ul class="tips" role="list">' + tips.map(function (t) { return '<li>' + H.esc(t) + '</li>'; }).join('') + '</ul>' +
       '</section>' : '';
 
-    var aside = '<aside class="detail__aside raside" id="gizi" aria-label="Info gizi per porsi">' +
+    var foodName = food ? H.esc(lcFirst(food.name)) : '';
+    if (food && H.i18n.idLangAttr(food.name, food.nameId)) foodName = '<span lang="id">' + foodName + '</span>';
+    // .link-arrow is inline-flex: in English the whole label sits in one span, so a lang="id" name inside it
+    // stays part of one wrapping sentence instead of becoming its own flex column with gaps for spaces
+    var foodLinkLabel = H.t('Kalori {name} di daftar makanan', { name: foodName });
+    if (EN) foodLinkLabel = '<span>' + foodLinkLabel + '</span>';
+    var aside = '<aside class="detail__aside raside" id="gizi" aria-label="' + H.t('Info gizi per porsi') + '">' +
       labelShown +
       '<div class="raside__actions no-print">' +
-      '<button type="button" class="btn btn--primary btn--block" data-journal>' + H.ui.icon('plus') + 'Tambah 1 porsi ke jurnal</button>' +
-      '<button type="button" class="btn btn--block" data-print>' + H.ui.icon('printer') + 'Cetak resep</button>' +
+      '<button type="button" class="btn btn--primary btn--block" data-journal>' + H.ui.icon('plus') + H.t('Tambah 1 porsi ke jurnal') + '</button>' +
+      '<button type="button" class="btn btn--block" data-print>' + H.ui.icon('printer') + H.t('Cetak resep') + '</button>' +
       '</div>' +
-      '<p class="note raside__note">' + H.ui.icon('info') + '<span>Angka gizi per porsi adalah perkiraan yang dihitung dari daftar bahan resep ini.' +
-      (hasFree ? ' Bahan tanpa takaran (secukupnya) tidak ikut dihitung.' : '') +
-      ' Hasilnya bisa bergeser, tergantung merek bahan dan besar porsimu.</span></p>' +
-      (food ? '<a class="link-arrow raside__food no-print" href="makanan.html?id=' + encodeURIComponent(food.id) + '">Kalori ' + H.esc(lcFirst(food.name)) + ' di daftar makanan ' + H.ui.icon('arrow-right') + '</a>' : '') +
+      '<p class="note raside__note">' + H.ui.icon('info') + '<span>' + H.t('Angka gizi per porsi adalah perkiraan yang dihitung dari daftar bahan resep ini.') +
+      (hasFree ? ' ' + H.t('Bahan tanpa takaran (secukupnya) tidak ikut dihitung.') : '') +
+      ' ' + H.t('Hasilnya bisa bergeser, tergantung merek bahan dan besar porsimu.') + '</span></p>' +
+      (food ? '<a class="link-arrow raside__food no-print" href="makanan.html?id=' + encodeURIComponent(food.id) + '">' + foodLinkLabel + ' ' + H.ui.icon('arrow-right') + '</a>' : '') +
       '</aside>';
 
     var others = [];
@@ -294,9 +362,9 @@
       others.forEach(function (o) { try { cards += H.ui.recipeCard(o); } catch (e) { /* skip malformed recipe */ } });
       if (cards) {
         othersHTML = '<section class="section section--alt rothers no-print" aria-labelledby="others-title"><div class="wrap">' +
-          '<div class="section-head"><div class="section-head__text"><p class="eyebrow">Masak apa lagi?</p>' +
-          '<h2 class="display h3" id="others-title">Resep lainnya</h2></div>' +
-          '<a class="link-arrow" href="resep.html">Lihat semua resep ' + H.ui.icon('arrow-right') + '</a></div>' +
+          '<div class="section-head"><div class="section-head__text"><p class="eyebrow">' + H.t('Masak apa lagi?') + '</p>' +
+          '<h2 class="display h3" id="others-title">' + H.t('Resep lainnya') + '</h2></div>' +
+          '<a class="link-arrow" href="resep.html">' + H.t('Lihat semua resep') + ' ' + H.ui.icon('arrow-right') + '</a></div>' +
           '<div class="grid-cards">' + cards + '</div></div></section>';
       }
     }
@@ -313,7 +381,7 @@
   /* ------------------------------------------------------------------ */
   var announceScale = H.debounce(function () {
     var k = kcalPerServing();
-    announce('Takaran untuk ' + servings + ' porsi.' + (k == null ? '' : ' Total resep ' + H.fmt(k * servings) + ' kkal.'));
+    announce(H.t('Takaran untuk {n} porsi.', { n: servings }) + (k == null ? '' : ' ' + H.t('Total resep {kcal} kkal.', { kcal: H.fmt(k * servings) })));
   }, 450);
 
   function setServings(n, opts) {
@@ -326,7 +394,8 @@
       var it = itemsByKey[el.getAttribute('data-qty')];
       if (!it) return;
       var a = amount(it, f);
-      el.textContent = a || 'secukupnya';
+      el.textContent = a || H.t('secukupnya');
+      if (EN) { var nm = H.$('.ing__name', el.parentNode), h = ingNameHTML(it, f); if (nm && nm.innerHTML !== h) nm.innerHTML = h; }
     });
     var input = H.$('#porsi');
     if (input && !opts.typing) input.value = servings;
@@ -338,10 +407,10 @@
     if (reset) reset.hidden = servings === base;
     var set = function (sel, txt) { H.$$(sel).forEach(function (el) { el.textContent = txt; }); };
     set('[data-total]', k == null ? '–' : H.fmt(k * servings));
-    set('[data-total-math]', k == null ? '' : servings + ' × ' + H.fmt(k) + ' kkal');
-    set('[data-fact-porsi]', servings + ' porsi');
-    set('[data-for]', 'untuk ' + servings + ' porsi');
-    set('[data-cook-for]', 'Bahan untuk ' + servings + ' porsi');
+    set('[data-total-math]', k == null ? '' : servings + ' × ' + H.fmt(k) + ' ' + H.t('kkal'));
+    set('[data-fact-porsi]', H.t('{n} porsi', { n: servings }));
+    set('[data-for]', H.t('untuk {n} porsi', { n: servings }));
+    set('[data-cook-for]', H.t('Bahan untuk {n} porsi', { n: servings }));
     H.setParams({ porsi: servings === base ? null : servings });
     if (!opts.silent) announceScale();
   }
@@ -358,7 +427,7 @@
     });
     var n = Object.keys(checked).length, total = Object.keys(itemsByKey).length;
     var count = H.$('[data-check-count]');
-    if (count) count.textContent = n ? n + ' dari ' + total + ' bahan dicentang' : total + ' bahan. Centang yang sudah siap.';
+    if (count) count.textContent = n ? H.t('{done} dari {n} bahan dicentang', { done: n, n: total }) : H.t('{n} bahan. Centang yang sudah siap.', { n: total });
     var btn = H.$('[data-uncheck]');
     if (btn) btn.setAttribute('aria-disabled', n ? 'false' : 'true');
   }
@@ -369,9 +438,9 @@
     checked = {};
     saveChecked();
     syncChecks();
-    H.ui.toast('Centang dihapus.', {
+    H.ui.toast(H.t('Centang dihapus.'), {
       // merge, so ticks made after clearing are kept too
-      actions: [{ label: 'Batalkan', onClick: function () {
+      actions: [{ label: H.t('Batalkan'), onClick: function () {
         Object.keys(prev).forEach(function (k) { if (itemsByKey[k]) checked[k] = true; });
         saveChecked();
         syncChecks();
@@ -380,16 +449,18 @@
   }
 
   function shoppingText() {
-    var f = factor(), lines = [recipe.title + ': bahan untuk ' + servings + ' porsi'];
+    var f = factor(), lines = [H.t('{title}: bahan untuk {n} porsi', { title: recipe.title, n: servings })];
     groups.forEach(function (g) {
       lines.push('');
       if (g.title) lines.push(g.title);
       g.items.forEach(function (x) {
-        var it = x.item, a = amount(it, f), note = noteOf(it);
-        lines.push('- ' + (a ? a + ' ' : '') + it.name + (a ? '' : ' secukupnya') + (note ? ' (' + note + ')' : ''));
+        var it = x.item, a = amount(it, f), note = noteOf(it), name = ingName(it, f);
+        // English: "shrimp paste (terasi)" + "briefly toasted" → "shrimp paste (terasi; briefly toasted)", not "(terasi) (…)"
+        if (EN && a && note && /\)$/.test(name)) { name = name.slice(0, -1) + '; ' + note + ')'; note = ''; }
+        lines.push('- ' + (a ? a + ' ' : '') + name + (a ? '' : ' ' + H.t('secukupnya')) + (note ? ' (' + note + ')' : ''));
       });
     });
-    if (/^https?:/.test(location.protocol)) { lines.push(''); lines.push('Resep: ' + location.href); }
+    if (/^https?:/.test(location.protocol)) { lines.push(''); lines.push(H.t('Resep: {url}', { url: location.href })); }
     return lines.join('\n');
   }
 
@@ -400,9 +471,9 @@
 
   function copyList(btn) {
     copyText(shoppingText()).then(function () {
-      H.ui.toast('Daftar belanja disalin.');
+      H.ui.toast(H.t('Daftar belanja disalin.'));
     }, function () {
-      H.ui.toast('Daftar belanja gagal disalin. Pilih teks daftar bahan di halaman ini, lalu salin manual.', { timeout: 8000 });
+      H.ui.toast(H.t('Daftar belanja gagal disalin. Pilih teks daftar bahan di halaman ini, lalu salin manual.'), { timeout: 8000 });
     }).then(function () { if (btn && document.activeElement === document.body) btn.focus(); });
   }
 
@@ -441,7 +512,7 @@
       H.$('.timer__status', el).textContent = STATUS[state];
       if (tog) {
         tog.hidden = state === 'done';
-        tog.innerHTML = state === 'paused' ? H.ui.icon('play') + 'Lanjut' : H.ui.icon('pause') + 'Jeda';
+        tog.innerHTML = state === 'paused' ? H.ui.icon('play') + H.t('Lanjut') : H.ui.icon('pause') + H.t('Jeda');
       }
     });
     paintTime(i);
@@ -523,7 +594,7 @@
     }, 1000);
   }
 
-  function stepName(i) { return lcFirst((steps[i] && steps[i].title) || 'langkah ' + (i + 1)); }
+  function stepName(i) { return inSentence((steps[i] && steps[i].title) || H.t('langkah {n}', { n: i + 1 })); }
 
   function startTimer(i) {
     var mins = Number(steps[i] && steps[i].timerMinutes);
@@ -535,7 +606,7 @@
     arm(i);
     paintTimer(i);
     ensureTick();
-    announce('Timer ' + stepName(i) + ' dimulai, ' + minutesWords(mins) + '.');
+    announce(H.t('Timer {name} dimulai, {time}.', { name: stepName(i), time: minutesWords(mins) }));
   }
   function toggleTimer(i) {
     var t = timers[i];
@@ -544,14 +615,14 @@
       t.left = Math.max(0, t.end - Date.now());
       t.state = 'paused';
       disarm(t);
-      announce('Timer ' + stepName(i) + ' dijeda.');
+      announce(H.t('Timer {name} dijeda.', { name: stepName(i) }));
     } else {
       primeAudio();
       t.end = Date.now() + t.left;
       t.state = 'running';
       arm(i);
       ensureTick();
-      announce('Timer ' + stepName(i) + ' dilanjutkan.');
+      announce(H.t('Timer {name} dilanjutkan.', { name: stepName(i) }));
     }
     paintTimer(i);
   }
@@ -565,13 +636,13 @@
     arm(i);
     paintTimer(i);
     ensureTick();
-    announce('Timer ' + stepName(i) + ' diulang dari awal.');
+    announce(H.t('Timer {name} diulang dari awal.', { name: stepName(i) }));
   }
   function stopTimer(i) {
     disarm(timers[i]);
     delete timers[i];
     paintTimer(i);
-    announce('Timer ' + stepName(i) + ' dihentikan.');
+    announce(H.t('Timer {name} dihentikan.', { name: stepName(i) }));
   }
   function finishTimer(i) {
     var t = timers[i];
@@ -580,8 +651,8 @@
     t.state = 'done';
     t.left = 0;
     paintTimer(i);
-    var msg = 'Timer ' + stepName(i) + ' selesai';
-    H.ui.toast(msg + '.', { actions: [{ label: 'Ulangi', onClick: function () { restartTimer(i); } }] });
+    var msg = H.t('Timer {name} selesai', { name: stepName(i) });
+    H.ui.toast(msg + '.', { actions: [{ label: H.t('Ulangi'), onClick: function () { restartTimer(i); } }] });
     clearCookToast();
     beep();
     flashTitle(msg);
@@ -641,26 +712,27 @@
   function buildCook() {
     var d = document.createElement('dialog');
     d.className = 'cook';
-    d.setAttribute('aria-label', 'Mode masak: ' + recipe.title);
+    d.setAttribute('aria-label', H.t('Mode masak: {title}', { title: recipe.title }));
     d.innerHTML =
       '<div class="cook__top">' +
-      '<div class="cook__head"><p class="eyebrow">Mode masak</p><p class="cook__recipe">' + H.esc(recipe.title) + '</p></div>' +
+      '<div class="cook__head"><p class="eyebrow">' + H.t('Mode masak') + '</p><p class="cook__recipe"' + H.i18n.idLangAttr(recipe.title, recipe.titleId) + '>' + H.esc(recipe.title) + '</p></div>' +
       '<div class="cook__tools">' +
-      (groups.length ? '<button type="button" class="btn btn--sm cook__ing-btn" data-cook-ing aria-expanded="false" aria-controls="cook-ing">' + H.ui.icon('book') + 'Bahan</button>' : '') +
-      '<button type="button" class="btn btn--sm btn--ghost" data-cook-close>' + H.ui.icon('x') + 'Tutup</button>' +
+      (groups.length ? '<button type="button" class="btn btn--sm cook__ing-btn" data-cook-ing aria-expanded="false" aria-controls="cook-ing">' + H.ui.icon('book') + H.t('Bahan') + '</button>' : '') +
+      // English phones show only the ✕ here (masak.css): the aria-label keeps its name
+      '<button type="button" class="btn btn--sm btn--ghost" data-cook-close' + (EN ? ' aria-label="' + H.t('Tutup') + '"' : '') + '>' + H.ui.icon('x') + H.t('Tutup') + '</button>' +
       '</div></div>' +
       '<div class="cook__meter" aria-hidden="true"><span data-cook-meter></span></div>' +
       '<div class="cook__tray" data-cook-tray hidden></div>' +
       '<div class="cook__main" data-cook-main>' +
       '<div class="cook__step" data-cook-step></div>' +
       (groups.length ? '<section class="cook__ing" id="cook-ing" hidden aria-labelledby="cook-ing-title">' +
-        '<h2 class="eyebrow cook__ing-title" id="cook-ing-title" data-cook-for>Bahan untuk ' + servings + ' porsi</h2>' +
+        '<h2 class="eyebrow cook__ing-title" id="cook-ing-title" data-cook-for>' + H.t('Bahan untuk {n} porsi', { n: servings }) + '</h2>' +
         '<div class="ing-groups ing-groups--cook" data-ing-cook></div></section>' : '') +
       '</div>' +
       '<div class="cook__nav">' +
-      '<button type="button" class="btn cook__prev" data-cook-prev>' + H.ui.icon('arrow-left') + '<span>Sebelumnya</span></button>' +
-      '<p class="cook__hint small" aria-hidden="true">Tekan <span class="kbd">←</span> atau <span class="kbd">→</span> untuk pindah langkah</p>' +
-      '<button type="button" class="btn btn--primary cook__next" data-cook-next><span data-next-label>Berikutnya</span>' + H.ui.icon('arrow-right') + '</button>' +
+      '<button type="button" class="btn cook__prev" data-cook-prev>' + H.ui.icon('arrow-left') + '<span>' + H.t('Sebelumnya') + '</span></button>' +
+      '<p class="cook__hint small" aria-hidden="true">' + H.t('Tekan {prev} atau {next} untuk pindah langkah', { prev: '<span class="kbd">←</span>', next: '<span class="kbd">→</span>' }) + '</p>' +
+      '<button type="button" class="btn btn--primary cook__next" data-cook-next><span data-next-label>' + H.t('Berikutnya') + '</span>' + H.ui.icon('arrow-right') + '</button>' +
       '</div>' +
       '<p class="visually-hidden" aria-live="polite" data-cook-live></p>';
     document.body.appendChild(d);
@@ -729,7 +801,7 @@
       '<div class="cook__stepin' + (announceIt && !H.prefersReducedMotion() ? ' is-entering' : '') + '">' +
       '<span class="cook__n num" aria-hidden="true">' + (i + 1) + '</span>' +
       '<div class="cook__copy">' +
-      '<p class="eyebrow cook__progress">Langkah ' + (i + 1) + ' dari ' + n + '</p>' +
+      '<p class="eyebrow cook__progress">' + H.t('Langkah {i} dari {n}', { i: i + 1, n: n }) + '</p>' +
       '<h2 class="display cook__title">' + H.esc(st.title || '') + '</h2>' +
       (st.text ? '<p class="cook__text">' + H.esc(st.text) + '</p>' : '') +
       (Number(st.timerMinutes) > 0 ? timerHTML(i, true) : '') +
@@ -740,9 +812,9 @@
     var prev = H.$('[data-cook-prev]', d);
     prev.setAttribute('aria-disabled', i === 0 ? 'true' : 'false');
     var last = i === n - 1;
-    H.$('[data-next-label]', d).textContent = last ? 'Selesai' : 'Berikutnya';
-    H.$('[data-cook-next]', d).setAttribute('aria-label', last ? 'Selesai, tutup mode masak' : 'Berikutnya');
-    if (announceIt) announce('Langkah ' + (i + 1) + ' dari ' + n + ': ' + (st.title || ''));
+    H.$('[data-next-label]', d).textContent = last ? H.t('Selesai') : H.t('Berikutnya');
+    H.$('[data-cook-next]', d).setAttribute('aria-label', last ? H.t('Selesai, tutup mode masak') : H.t('Berikutnya'));
+    if (announceIt) announce(H.t('Langkah {i} dari {n}', { i: i + 1, n: n }) + ': ' + (st.title || ''));
     var main = H.$('[data-cook-main]', d);
     if (main && announceIt) main.scrollTop = 0;
     // the focused control was replaced with the step: keep keyboard users inside cook mode
@@ -756,13 +828,13 @@
     var focusKey = ae && tray.contains(ae) ? ae.getAttribute('data-tray') : null;
     var keys = Object.keys(timers).map(Number).filter(function (k) { return timers[k] && k !== cook.idx; }).sort(function (a, b) { return a - b; });
     tray.hidden = !keys.length;
-    tray.innerHTML = keys.length ? '<span class="eyebrow cook__tray-label">Timer lain</span>' + keys.map(function (k) {
+    tray.innerHTML = keys.length ? '<span class="eyebrow cook__tray-label">' + H.t('Timer lain') + '</span>' + keys.map(function (k) {
       var t = timers[k];
       return '<button type="button" class="tray" data-cook-go="' + k + '" data-tray="' + k + '" data-state="' + t.state + '">' +
         H.ui.icon('timer') + '<span class="tray__name">' + (k + 1) + '. ' + H.esc(steps[k].title || '') + '</span>' +
         '<span class="tray__time num">' + fmtClock(leftOf(t)) + '</span>' +
         '<span class="tray__state">' + STATUS[t.state] + '</span>' +
-        '<span class="visually-hidden">, buka langkah ' + (k + 1) + '</span></button>';
+        '<span class="visually-hidden">, ' + H.t('buka langkah {n}', { n: k + 1 }) + '</span></button>';
     }).join('') : '';
     if (focusKey != null) {
       var again = H.$('[data-tray="' + focusKey + '"]', tray);
@@ -828,7 +900,7 @@
       d.classList.add('cook--fallback');
     }
     renderCookStep(false);
-    announce('Mode masak dibuka. Langkah ' + (cook.idx + 1) + ' dari ' + steps.length + ': ' + (steps[cook.idx].title || ''));
+    announce(H.t('Mode masak dibuka.') + ' ' + H.t('Langkah {i} dari {n}', { i: cook.idx + 1, n: steps.length }) + ': ' + (steps[cook.idx].title || ''));
     var next = H.$('[data-cook-next]', d);
     if (next) next.focus();
     requestLock();
@@ -916,14 +988,14 @@
   /* Init                                                                */
   /* ------------------------------------------------------------------ */
   function notFound(id) {
-    H.setTitle('Resep tidak ditemukan');
+    H.setTitle(H.t('Resep tidak ditemukan'));
     H.ui.notFound(root, {
-      title: 'Resep tidak ditemukan',
+      title: H.t('Resep tidak ditemukan'),
       text: id
-        ? 'Tidak ada resep dengan alamat ini. Mungkin tautannya terpotong atau salah ketik. Pilih resep dari daftar, ya.'
-        : 'Alamat ini belum menyebut resep mana yang mau kamu buka. Pilih resep dari daftar, ya.',
+        ? H.t('Tidak ada resep dengan alamat ini. Mungkin tautannya terpotong atau salah ketik. Pilih resep dari daftar, ya.')
+        : H.t('Alamat ini belum menyebut resep mana yang mau kamu buka. Pilih resep dari daftar, ya.'),
       href: 'resep.html',
-      linkText: 'Lihat semua resep'
+      linkText: H.t('Lihat semua resep')
     });
   }
 

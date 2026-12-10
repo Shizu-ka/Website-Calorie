@@ -8,6 +8,11 @@
   <meta name="theme-color" content="#1d4a31">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('hical.v2.theme')||'null');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}
+  /* language before the first paint: ?lang=id|en (remembered), else a remembered choice, else the device time zone (Indonesian zones: id, others: en), else the browser language. Only explicit choices are stored. */
+  var h=document.documentElement,L=null,z='';try{L=new URLSearchParams(location.search).get('lang')}catch(e){}
+  if(L==='id'||L==='en'){try{localStorage.setItem('hical.v2.lang',JSON.stringify(L))}catch(e){}}else{L=null;try{L=JSON.parse(localStorage.getItem('hical.v2.lang')||'null')}catch(e){}}
+  if(L!=='id'&&L!=='en'){try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}L=z?(/^Asia\/(Jakarta|Pontianak|Makassar|Jayapura|Ujung_Pandang)$/.test(z)?'id':'en'):(/^i[dn](?![a-z])/i.test((navigator.languages&&navigator.languages[0])||navigator.language||'')?'id':'en')}
+  h.lang=L;if(L==='en')h.classList.add('i18n-pending');
   /* font preloads over http(s) only: from file:// Chrome refuses a crossorigin preload (the @font-face rules still load) */
   if(location.protocol!=='file:')['archivo-latin','jakarta-latin'].forEach(function(n){var l=document.createElement('link');l.rel='preload';l.as='font';l.type='font/woff2';l.crossOrigin='anonymous';l.href='assets/fonts/'+n+'.woff2';document.head.appendChild(l)})})()</script>
   <link rel="stylesheet" href="assets/css/hical.css">
@@ -15,6 +20,11 @@
   <script defer src="assets/js/data-ref.js"></script>
   <script defer src="assets/js/data-foods.js"></script>
   <script defer src="assets/js/data-recipes.js"></script>
+  <script defer src="assets/js/data-ref-en.js"></script>
+  <script defer src="assets/js/data-foods-en.js"></script>
+  <script defer src="assets/js/data-recipes-en.js"></script>
+  <script defer src="assets/js/i18n/en-core.js"></script>
+  <script defer src="assets/js/i18n/en-jurnal.js"></script>
   <script defer src="assets/js/core.js"></script>
   <script defer src="assets/js/pages/jurnal.js"></script>
 </head>
@@ -25,23 +35,23 @@
     <div class="wrap">
       <div class="page-head jr-head">
         <div class="jr-head__text">
-          <p class="eyebrow">Jurnal makan</p>
-          <h1 class="display h2 jr-title" id="jr-title" tabindex="-1" data-title>Isi piringmu hari ini</h1>
+          <p class="eyebrow" data-i18n>Jurnal makan</p>
+          <h1 class="display h2 jr-title" id="jr-title" tabindex="-1" data-title data-i18n>Isi piringmu hari ini</h1>
         </div>
-        <div class="daynav" role="group" aria-label="Pilih hari">
+        <div class="daynav" role="group" aria-label="Pilih hari" data-i18n-attr="aria-label">
           <div class="daynav__pill">
-            <button class="icon-btn" type="button" data-prev data-fk="prev" aria-label="Hari sebelumnya">
+            <button class="icon-btn" type="button" data-prev data-fk="prev" aria-label="Hari sebelumnya" data-i18n-attr="aria-label">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
             </button>
             <p class="daynav__label">
-              <span class="daynav__rel" data-rel>Hari ini</span>
+              <span class="daynav__rel" data-rel data-i18n>Hari ini</span>
               <span class="daynav__date" data-date></span>
             </p>
-            <button class="icon-btn" type="button" data-next data-fk="next" aria-label="Hari berikutnya">
+            <button class="icon-btn" type="button" data-next data-fk="next" aria-label="Hari berikutnya" data-i18n-attr="aria-label">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
             </button>
           </div>
-          <button class="btn btn--sm daynav__today" type="button" data-go-today hidden>Ke hari ini</button>
+          <button class="btn btn--sm daynav__today" type="button" data-go-today hidden data-i18n>Ke hari ini</button>
         </div>
       </div>
 
@@ -49,13 +59,13 @@
 
       <div class="jr">
         <div class="jr-add">
-          <label class="jr-add__label" for="jr-q" data-add-label>Tambah makanan ke <strong>sarapan</strong></label>
+          <label class="jr-add__label" for="jr-q" data-add-label data-i18n-html>Tambah makanan ke <strong>sarapan</strong></label>
           <div class="search search--sm">
             <div class="search__box">
               <svg class="search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <input class="search__input" id="jr-q" type="search" placeholder="Cari makanan atau resep…" data-hc-search enterkeyhint="search">
+              <input class="search__input" id="jr-q" type="search" placeholder="Cari makanan atau resep…" data-i18n-attr="placeholder" data-hc-search enterkeyhint="search">
               <span class="search__kbd" aria-hidden="true">/</span>
-              <button class="search__clear" type="button" aria-label="Hapus pencarian"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+              <button class="search__clear" type="button" aria-label="Hapus pencarian" data-i18n-attr="aria-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
           </div>
         </div>
@@ -75,8 +85,8 @@
       <div class="wrap">
         <div class="section-head week-head">
           <div class="section-head__text">
-            <p class="eyebrow">Tren energi</p>
-            <h2 class="display h3" id="week-title">7 hari terakhir</h2>
+            <p class="eyebrow" data-i18n>Tren energi</p>
+            <h2 class="display h3" id="week-title" data-i18n>7 hari terakhir</h2>
           </div>
           <p class="week-avg" data-week-avg></p>
         </div>
@@ -87,23 +97,23 @@
     <section class="section section--tight" aria-labelledby="data-title">
       <div class="wrap">
         <div class="jr-data">
-          <h2 class="eyebrow" id="data-title">Data kamu</h2>
+          <h2 class="eyebrow" id="data-title" data-i18n>Data kamu</h2>
           <div class="jr-data__grid">
             <div class="jr-data__text">
-              <p class="title">Jurnal ini hanya tersimpan di peramban ini</p>
-              <p class="muted">Tidak ada akun dan tidak ada yang dikirim ke server. Unduh cadangan sebelum ganti perangkat atau menghapus data peramban, lalu pulihkan dari file itu kapan saja.</p>
+              <p class="title" data-i18n>Jurnal ini hanya tersimpan di peramban ini</p>
+              <p class="muted" data-i18n>Tidak ada akun dan tidak ada yang dikirim ke server. Unduh cadangan sebelum ganti perangkat atau menghapus data peramban, lalu pulihkan dari file itu kapan saja.</p>
               <p class="small muted" data-data-stats></p>
             </div>
             <div class="jr-data__actions">
-              <button class="btn" type="button" data-export>
+              <button class="btn" type="button" data-export data-i18n>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
                 Unduh data (JSON)
               </button>
-              <button class="btn" type="button" data-import>
+              <button class="btn" type="button" data-import data-i18n>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg>
                 Pulihkan dari file
               </button>
-              <label class="visually-hidden" for="jr-file">Pilih file cadangan Hi!Cal (.json)</label>
+              <label class="visually-hidden" for="jr-file" data-i18n>Pilih file cadangan Hi!Cal (.json)</label>
               <input class="visually-hidden" id="jr-file" type="file" accept=".json,application/json" tabindex="-1" data-file>
             </div>
           </div>
@@ -116,17 +126,17 @@
     <form method="dialog">
       <div class="sheet__head">
         <div>
-          <p class="eyebrow" data-confirm-eyebrow>Pulihkan dari file</p>
-          <h2 class="title jr-confirm__title" id="jr-confirm-title">Ganti data di peramban ini?</h2>
+          <p class="eyebrow" data-confirm-eyebrow data-i18n>Pulihkan dari file</p>
+          <h2 class="title jr-confirm__title" id="jr-confirm-title" data-i18n>Ganti data di peramban ini?</h2>
         </div>
-        <button type="button" class="icon-btn" data-confirm-cancel aria-label="Tutup">
+        <button type="button" class="icon-btn" data-confirm-cancel aria-label="Tutup" data-i18n-attr="aria-label">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="sheet__body" id="jr-confirm-body" data-confirm-body></div>
       <div class="sheet__foot">
-        <button type="button" class="btn btn--ghost" data-confirm-cancel>Batal</button>
-        <button type="submit" class="btn btn--primary" data-confirm-ok>Ganti dengan isi file</button>
+        <button type="button" class="btn btn--ghost" data-confirm-cancel data-i18n>Batal</button>
+        <button type="submit" class="btn btn--primary" data-confirm-ok data-i18n>Ganti dengan isi file</button>
       </div>
     </form>
   </dialog>

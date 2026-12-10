@@ -169,6 +169,12 @@ main { flex: 1 0 auto; }
 :root[data-theme="dark"] .toast :focus-visible { outline-color: var(--kecap); }  /* dark-theme toast is #ecefe5 */
 
 [hidden] { display: none !important; }
+/* English: static text waits until core.js has translated it (no Indonesian flash); if scripts never
+   run it shows anyway after 2 s (a delay, not a duration, so reduced motion keeps it) */
+.i18n-pending [data-i18n], .i18n-pending [data-i18n-html] { visibility: hidden; animation: i18n-reveal 0s linear 2s forwards; }
+@keyframes i18n-reveal { to { visibility: visible; } }
+/* translated placeholders wait too (search fields need the scripts anyway, so no failsafe) */
+.i18n-pending [data-i18n-attr~="placeholder"]::placeholder { color: transparent; }
 .visually-hidden {
   position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
@@ -288,6 +294,13 @@ main { flex: 1 0 auto; }
 .icon-btn svg { width: 22px; height: 22px; pointer-events: none; } /* clicks always target the button: setMenu swaps the icon mid-click */
 .today-chip svg, .icon-btn { flex: none; }
 .menu-btn { display: none; }
+/* language switch: globe + the current language's code, the same 44px target as its neighbours */
+.lang-btn {
+  display: inline-flex; gap: 0.3rem; width: auto; min-width: 44px; padding: 0 0.6rem 0 0.5rem;
+  font-family: var(--font-display); font-stretch: 85%; font-weight: 700; font-size: 0.85rem; letter-spacing: 0.04em;
+}
+.icon-btn.lang-btn svg { width: 18px; height: 18px; }
+.nav__lang { display: none; } /* the phone menu's language row (below) */
 
 @media (max-width: 860px) {
   .menu-btn { display: inline-grid; }
@@ -297,6 +310,14 @@ main { flex: 1 0 auto; }
   .nav__link { min-height: 52px; font-size: 1.1rem; width: 100%; border-radius: var(--r-md); }
   .nav__link[aria-current]::after { left: auto; right: var(--space-4); top: 50%; bottom: auto; width: 10px; height: 10px; border-radius: 50%; transform: translateY(-50%); }
   .header-actions { margin-left: auto; }
+  .nav__lang { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+  .nav__lang-icon { width: 22px; height: 22px; margin-inline: var(--space-1) 0; color: var(--ink-2); flex: none; }
+  .nav__lang-opt {
+    min-height: 44px; padding: 0 0.8rem; border-radius: var(--r-pill);
+    border: 1.5px solid var(--line-2); background: transparent; color: var(--ink); font-weight: 600;
+  }
+  .nav__lang-opt:hover { border-color: var(--ink); }
+  .nav__lang-opt[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--bg); cursor: default; }
 }
 /* narrow phones (and 400% zoom): the header must fit 320px with a 5-digit total */
 @media (max-width: 440px) {
@@ -305,6 +326,8 @@ main { flex: 1 0 auto; }
   .today-chip { padding-inline: 0.6rem; }
   .today-chip__label { display: none; }
 }
+/* phones: no room beside the today chip, so the open menu (and the footer) offer both languages */
+@media (max-width: 540px) { .lang-btn { display: none; } }
 @media (max-width: 360px) {
   .today-chip__unit { display: none; } /* the chip's aria-label still says "kkal" */
 }
@@ -322,6 +345,13 @@ main { flex: 1 0 auto; }
 .site-footer__note { font-size: var(--step--1); color: #b7c6b4; max-width: 44ch; margin-top: var(--space-3); }
 .site-footer__base { border-top: 1px solid #2a4434; padding-block: var(--space-4); font-size: var(--step--1); color: #9fb39f; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); }
 @media (max-width: 720px) { .site-footer__grid { grid-template-columns: 1fr 1fr; } .site-footer__grid > :first-child { grid-column: 1 / -1; } }
+.site-footer__lang { display: inline-flex; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.site-footer__lang-opt {
+  min-height: 24px; padding: 0.15rem 0.2rem; border: 0; background: none; color: #fff;
+  text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 0.2em;
+}
+.site-footer__lang-opt[aria-current] { color: #dfe7da; font-weight: 700; text-decoration: none; cursor: default; }
+@media (max-width: 720px) { .site-footer__lang { margin-left: 0; } }
 
 /* ---------- Buttons ---------- */
 .btn {

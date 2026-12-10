@@ -57,6 +57,9 @@
 .finder .chips:empty { min-height: 44px; }
 .finder [data-quick-host]:empty { min-width: 8.4rem; }
 @media (min-width: 961px) { .finder [data-levels]:empty { min-width: 27.6rem; } }
+/* the English chips measure a little narrower ("All", "Easy", "≤ 60 min") */
+.finder [data-quick-host]:empty:lang(en) { min-width: 8.25rem; }
+@media (min-width: 961px) { .finder [data-levels]:empty:lang(en) { min-width: 25.15rem; } }
 .chip__icon { width: 16px; height: 16px; flex: none; }
 .finder__sort { margin-left: auto; }
 /* .select--pill like the chips beside it; 44px to match them; text and chevron inset from the curve */
@@ -111,11 +114,15 @@
   .finder__row { gap: var(--space-4); }
   .finder .chip { padding-inline: 0.8rem; }
   .finder [data-quick-host]:empty { min-width: 8.1rem; }
+  .finder [data-quick-host]:empty:lang(en) { min-width: 7.95rem; }
   .finder__sort { justify-self: stretch; }
   .finder__sort .select { width: 100%; min-width: 0; }
   .feature__intro { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
   .feature__body { padding: var(--space-5) clamp(1.1rem, 0.6rem + 2vw, 1.5rem) var(--space-5); }
   .feature__facts { gap: var(--space-3) var(--space-5); }
+  /* English facts run a little wider ("Makes 4 servings", "Per serving"): a tighter column gap
+     keeps all three on one row down to 360px, as in Indonesian */
+  .feature__facts:lang(en) { column-gap: var(--space-4); }
   .feature__facts .num { font-size: 2.1rem; }
   .feature__facts dd { font-size: 0.9rem; }
   [data-featured]:empty::before { height: 27.5rem; }

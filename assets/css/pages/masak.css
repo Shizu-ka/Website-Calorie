@@ -235,6 +235,15 @@ html.is-cooking { overflow: hidden; }
   .tray__name { max-width: 9rem; }
 }
 
+/* English below 600px: "Ingredients" is ~36px wider than "Bahan" and English recipe names run longer, which cut the
+   name in the cook-mode bar ("Beef r…" at 360px, "Homemade p…" at 440px, "Village-style nasi…" up to 540px). There
+   the close button shows only its ✕ (masak.js gives it aria-label "Close") */
+@media (max-width: 599px) {
+  html[lang="en"] .cook__tools { gap: var(--space-1); } /* the ghost ✕ has its own 13px of air */
+  html[lang="en"] .cook__tools .cook__ing-btn { padding: 0 0.7rem; }
+  html[lang="en"] .cook__tools [data-cook-close] { width: 44px; padding: 0; gap: 0; font-size: 0; }
+}
+
 /* ---------- Print: title, facts, scaled ingredients, steps, tips, label ---------- */
 @media print {
   :root, :root[data-theme="dark"] {

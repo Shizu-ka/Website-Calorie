@@ -192,3 +192,12 @@
   .fd-recipe__media { min-height: 0; aspect-ratio: 16 / 9; }
   .fd-recipe__media .rcover { min-height: 0; }
 }
+
+/* ---------- English ---------- */
+/* the dish's Indonesian name under the English one (makanan.js adds it in English only) */
+.fd-idname { color: var(--ink-2); }
+.fd-idname [lang="id"] { color: var(--ink); font-weight: 600; }
+/* the longer English sentences: no single word left alone on the last line */
+html[lang="en"] .fd-cmp__sum, html[lang="en"] .fd-table__key, html[lang="en"] .fd-sec__intro { text-wrap: pretty; }
+/* English dish names are longer ("Sweet soy grilled chicken"): no lone word on the h1's last line */
+html[lang="en"] .fd-title { text-wrap: balance; }

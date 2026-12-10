@@ -69,6 +69,8 @@ main:has(.jr-sum:empty) > .section { display: none; }
 .jr-add__label { font-weight: 600; font-size: 0.95rem; color: var(--ink-2); }
 .jr-add__label strong { color: var(--ink); font-weight: 800; }
 .jr-add__day { color: var(--ink-2); }
+/* English: "on Wednesday, December 9" moves to the next line as a whole instead of splitting after the weekday */
+html[lang="en"] .jr-add__day { display: inline-block; }
 .jr-tag { vertical-align: 0.15em; }
 .jr-add .listbox { z-index: 45; }
 
@@ -111,6 +113,9 @@ a.entry__name:hover { text-decoration: underline; }
 .entry__input { width: 9.5rem; flex: none; }
 .entry__input .input { min-height: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .entry__preview { min-width: 6.5rem; font-weight: 700; color: var(--ink-2); }
+/* English: "servings" beside a recipe amount is longer than "porsi": room for it next to "19.5" */
+html[lang="en"] .entry__input:has(.input[inputmode="decimal"]) { width: 10rem; }
+html[lang="en"] .entry__input .input[inputmode="decimal"] { padding-right: 5.4rem; }
 .entry__edit-btns { display: flex; gap: var(--space-2); }
 .entry__hint { flex-basis: 100%; font-size: var(--step--2); color: var(--ink-3); }
 .entry__edit .field__error { flex-basis: 100%; }
@@ -190,6 +195,9 @@ a.entry__name:hover { text-decoration: underline; }
 
 .jr-confirm__title { font-size: 1.5rem; margin-top: 0.25rem; text-wrap: balance; }
 #jr-confirm .sheet__body { font-size: 0.98rem; }
+/* English labels are longer: with large text on a narrow screen, wrap instead of pushing "Cancel" off the left edge
+   (English only, so the Indonesian layout stays exactly as it was) */
+html[lang="en"] #jr-confirm .sheet__foot { flex-wrap: wrap; }
 #jr-confirm .note { align-items: flex-start; }
 
 /* ---------- Responsive ---------- */

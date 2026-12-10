@@ -5,7 +5,8 @@
   var H = window.HiCal;
   if (!H) return;
 
-  /* field + direction (1 = ascending). Keys double as ?urut= values. */
+  /* field + direction (1 = ascending). Keys double as ?urut= values (never translated);
+     labels are Indonesian H.t keys, shown through sortLabel() */
   var SORTS = {
     cocok: { label: 'Paling cocok' },
     nama: { label: 'Nama A–Z', field: 'name', dir: 1 },
@@ -35,11 +36,37 @@
     { label: 'Takaran', cls: 'kt-c-portion' },
     { field: 'kcal', label: 'Energi (kkal)', cls: 'kt-n kt-c-kcal' },
     // the full word where the table has room; "Karbo" (hidden from screen readers) on narrow screens
-    { field: 'carbs', label: '<span class="kt-long">Karbohidrat</span><span class="kt-short" aria-hidden="true">Karbo</span>', cls: 'kt-n', dot: 'carbs' },
+    { field: 'carbs', label: 'Karbohidrat', short: 'Karbo', cls: 'kt-n', dot: 'carbs' },
     { field: 'protein', label: 'Protein', cls: 'kt-n', dot: 'protein' },
     { field: 'fat', label: 'Lemak', cls: 'kt-n', dot: 'fat' },
-    { label: '<span class="visually-hidden">Tambah ke jurnal</span>', cls: 'kt-c-act' }
+    { label: 'Tambah ke jurnal', hide: true, cls: 'kt-c-act' }
   ];
+  /** a column head's label HTML (labels are Indonesian H.t keys; "col" picks the column wording in English) */
+  function colLabel(c) {
+    var l = H.esc(H.t(c.label, null, 'col'));
+    if (c.short) return '<span class="kt-long">' + l + '</span><span class="kt-short" aria-hidden="true">' + H.esc(H.t(c.short, null, 'col')) + '</span>';
+    return c.hide ? '<span class="visually-hidden">' + l + '</span>' : l;
+  }
+  function sortLabel(key) { return H.t(SORTS[key].label); }
+  /** a label inside a sentence: Indonesian lower-cases it all ("urut nama a–z"), English only the first letter */
+  function inSentence(l) { return H.lang === 'en' ? l.charAt(0).toLowerCase() + l.slice(1) : l.toLowerCase(); }
+  /** the active category inside a sentence: Indonesian "di kategori minuman", English "in drinks" */
+  function catInSentence() { return inSentence(H.categoryLabel(state.kat)); }
+  /** a food name that English shows untranslated (a dish name) is marked lang="id"; Indonesian is unchanged */
+  function nameHTML(f, html) {
+    var a = H.i18n.idLangAttr(f.name, f.nameId);
+    return a ? '<span' + a + '>' + html + '</span>' : html;
+  }
+  /**
+   * the name, highlighted. English: one <span> run, so inside a flex box (the table's name link, a .chip) the
+   * space next to a <mark> or a no-wrap word survives ("Fried <mark>chicken</mark>", not "Friedchicken"),
+   * and a hyphenated word stays whole ("vegetable / stir-fry", not "stir- / fry"). Indonesian markup is unchanged.
+   */
+  function nameMarkup(f, q) {
+    var html = H.highlight(f.name, q);
+    if (H.lang !== 'en') return html;
+    return '<span>' + html.replace(/[A-Za-z]+(?:-[A-Za-z]+)+/g, '<span class="nw">$&</span>') + '</span>';
+  }
 
   /* maps keyed by data/URL strings have no prototype, so ids like "constructor" are just ids */
   var foods = [], byId = Object.create(null), catTotals = Object.create(null);
@@ -85,7 +112,7 @@
     if (per100()) return '100&nbsp;' + H.unitOf(f);
     return escNb(f.portion.label) + ' <span class="nw">(' + H.fmt(f.portion.grams) + '&nbsp;' + H.unitOf(f) + ')</span>';
   }
-  function byName(a, b) { return String(a.name).localeCompare(String(b.name), 'id'); }
+  function byName(a, b) { return String(a.name).localeCompare(String(b.name), H.lang); }
   function sortFoods(list, def) {
     return list.slice().sort(function (a, b) {
       if (def.field === 'name') return byName(a, b) * def.dir;
@@ -152,27 +179,30 @@
     return '<li class="kt-item">' +
       '<a class="tile" href="' + foodHref(f) + '">' +
       '<span class="eyebrow tile__cat">' + H.esc(H.categoryLabel(f.category)) + '</span>' +
-      '<span class="tile__name"><span class="kt-notch" aria-hidden="true"></span>' + H.highlight(f.name, q) + '</span>' +
-      '<span class="tile__energy"><span class="num tile__kcal">' + H.fmt(n.kcal) + '</span><span class="tile__unit">kkal</span></span>' +
-      '<span class="tile__portion">per ' + servingHTML(f) + '</span>' +
+      '<span class="tile__name"' + H.i18n.idLangAttr(f.name, f.nameId) + '><span class="kt-notch" aria-hidden="true"></span>' + nameMarkup(f, q) + '</span>' +
+      '<span class="tile__energy"><span class="num tile__kcal">' + H.fmt(n.kcal) + '</span><span class="tile__unit">' + H.t('kkal') + '</span></span>' +
+      '<span class="tile__portion">' + H.t('per {portion}', { portion: servingHTML(f) }, per100() ? '100' : null) + '</span>' +
       H.ui.macroBar(n, { hidden: true }) + '</a>' +
-      '<button type="button" class="kt-add" data-add="' + H.esc(f.id) + '" aria-label="Tambah ' + H.esc(f.name) + ' ke jurnal" title="Tambah ke jurnal">' +
+      '<button type="button" class="kt-add" data-add="' + H.esc(f.id) + '" aria-label="' + addLabel(f) + '" title="' + H.t('Tambah ke jurnal') + '">' +
       H.ui.icon('plus') + '</button></li>';
   }
+
+  /** "Tambah Nasi goreng ke jurnal" (escaped, for an attribute) */
+  function addLabel(f) { return H.t('Tambah {name} ke jurnal', { name: H.esc(f.name) }); }
 
   function cardsHTML(list, q) {
     return '<ul class="grid-tiles kt-grid' + (per100() ? ' is-per100' : '') + '" role="list">' + list.map(function (f) { return tileHTML(f, q); }).join('') + '</ul>';
   }
 
   function gramsCell(v) {
-    if (v == null) return '<td class="kt-n"><span aria-hidden="true">–</span><span class="visually-hidden">tidak ada data</span></td>';
+    if (v == null) return '<td class="kt-n"><span aria-hidden="true">–</span><span class="visually-hidden">' + H.t('tidak ada data') + '</span></td>';
     return '<td class="kt-n">' + H.fmtG(v) + '<span class="kt-u"> g</span></td>';
   }
 
   function tableHTML(list, q, sort) {
     var def = has(SORTS, sort) ? SORTS[sort] : {};
     var head = COLS.map(function (c) {
-      var inner = c.label, attrs = '';
+      var inner = colLabel(c), attrs = '';
       if (c.field) {
         var active = def.field === c.field;
         if (active) attrs = ' aria-sort="' + (def.dir === 1 ? 'ascending' : 'descending') + '"';
@@ -182,24 +212,26 @@
         inner = '<button type="button" class="kt-th' + (active ? ' is-sorted' + (def.dir === 1 ? ' is-asc' : '') : '') + '" data-sort-col="' + c.field + '" data-fk="th-' + c.field + '">' +
           (numeric ? icon : '') +
           (c.dot ? '<i class="kt-dot dot--' + c.dot + '" aria-hidden="true"></i>' : '') +
-          '<span>' + c.label + '</span>' + (numeric ? '' : icon) + '</button>';
+          '<span>' + inner + '</span>' + (numeric ? '' : icon) + '</button>';
       }
       return '<th scope="col" class="' + c.cls + '"' + attrs + '>' + inner + '</th>';
     }).join('');
     var rows = list.map(function (f) {
       var n = nutr(f);
       return '<tr>' +
-        '<th scope="row" class="kt-c-name"><a href="' + foodHref(f) + '">' + H.highlight(f.name, q) + '</a>' +
+        '<th scope="row" class="kt-c-name"><a href="' + foodHref(f) + '"' + H.i18n.idLangAttr(f.name, f.nameId) + '>' + nameMarkup(f, q) + '</a>' +
         '<span class="kt-c-name__sub">' + servingHTML(f) + '</span></th>' +
         '<td class="kt-c-portion">' + servingHTML(f) + '</td>' +
         '<td class="kt-n kt-c-kcal"><span class="num">' + H.fmt(n.kcal) + '</span></td>' +
         gramsCell(n.carbs) + gramsCell(n.protein) + gramsCell(n.fat) +
-        '<td class="kt-c-act"><button type="button" class="btn btn--sm kt-row-add" data-add="' + H.esc(f.id) + '" aria-label="Tambah ' + H.esc(f.name) + ' ke jurnal">' +
-        H.ui.icon('plus') + 'Tambah</button></td></tr>';
+        '<td class="kt-c-act"><button type="button" class="btn btn--sm kt-row-add" data-add="' + H.esc(f.id) + '" aria-label="' + addLabel(f) + '">' +
+        H.ui.icon('plus') + H.t('Tambah') + '</button></td></tr>';
     }).join('');
-    var order = def.label && sort !== 'cocok' ? def.label.charAt(0).toLowerCase() + def.label.slice(1) : 'paling cocok';
-    var caption = 'Energi dan zat gizi ' + (per100() ? 'per 100 gram (minuman per 100 ml)' : 'per porsi') +
-      ', urutan: ' + order + '. Tombol di judul kolom mengubah urutan.';
+    var label = H.t(def.label && sort !== 'cocok' ? def.label : 'Paling cocok');
+    var order = label.charAt(0).toLowerCase() + label.slice(1);
+    var caption = per100()
+      ? H.t('Energi dan zat gizi per 100 gram (minuman per 100 ml), urutan: {order}. Tombol di judul kolom mengubah urutan.', { order: order })
+      : H.t('Energi dan zat gizi per porsi, urutan: {order}. Tombol di judul kolom mengubah urutan.', { order: order });
     return '<div class="kt-table-wrap" role="region" aria-labelledby="kt-caption">' +
       '<table class="kt-table"><caption id="kt-caption" class="visually-hidden">' + H.esc(caption) + '</caption>' +
       '<thead><tr>' + head + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
@@ -207,57 +239,60 @@
 
   function emptyHTML(r) {
     if (!foods.length) {
-      return '<div class="empty kt-empty"><p class="empty__title">Daftar makanan gagal dimuat</p>' +
-        '<p class="muted">Muat ulang halaman untuk mencoba lagi.</p>' +
-        '<button type="button" class="btn btn--primary" data-reload>Muat ulang</button></div>';
+      return '<div class="empty kt-empty"><p class="empty__title">' + H.t('Daftar makanan gagal dimuat') + '</p>' +
+        '<p class="muted">' + H.t('Muat ulang halaman untuk mencoba lagi.') + '</p>' +
+        '<button type="button" class="btn btn--primary" data-reload>' + H.t('Muat ulang') + '</button></div>';
     }
-    var q = r.q, cat = state.kat ? H.categoryLabel(state.kat).toLowerCase() : '';
+    var q = r.q, cat = state.kat ? catInSentence() : '';
     var sugg = [], title, text, elsewhere = false;
     if (q && r.matches.length) {
       elsewhere = true;
-      title = 'Tidak ada “' + q + '” di kategori ' + cat;
-      text = 'Tapi ada di kategori lain:';
+      title = H.t('Tidak ada “{q}” di kategori {cat}', { q: q, cat: cat });
+      text = H.t('Tapi ada di kategori lain:');
       sugg = r.matches.slice(0, 3);
     } else if (q) {
-      title = 'Belum ada “' + q + '” di database';
+      title = H.t('Belum ada “{q}” di database', { q: q });
       sugg = closeMatches(q);
       text = sugg.length
-        ? 'Mungkin yang kamu cari salah satu ini:'
-        : 'Periksa ejaannya, atau coba kata yang lebih umum seperti “ayam”, “nasi”, atau “teh”.';
+        ? H.t('Mungkin yang kamu cari salah satu ini:')
+        : H.t('Periksa ejaannya, atau coba kata yang lebih umum seperti “ayam”, “nasi”, atau “teh”.');
     } else {
-      title = 'Belum ada makanan di kategori ' + cat;
-      text = 'Lihat semua kategori untuk menemukan makanan lain.';
+      title = H.t('Belum ada makanan di kategori {cat}', { cat: cat });
+      text = H.t('Lihat semua kategori untuk menemukan makanan lain.');
     }
     var basis = per100() ? '/100' : '';
     return '<div class="empty kt-empty">' +
       '<p class="empty__title">' + H.esc(title) + '</p>' +
       '<p class="muted">' + H.esc(text) + '</p>' +
       (sugg.length ? '<ul class="chips kt-sugg" role="list">' + sugg.map(function (f) {
-        return '<li><a class="chip" href="' + foodHref(f) + '">' + H.esc(f.name) +
-          ' <span class="chip__count">' + H.fmt(nutr(f).kcal) + '&nbsp;kkal' + (basis ? basis + '&nbsp;' + H.unitOf(f) : '') + '</span></a></li>';
+        return '<li><a class="chip" href="' + foodHref(f) + '">' + nameHTML(f, nameMarkup(f, '')) +
+          ' <span class="chip__count">' + H.fmt(nutr(f).kcal) + '&nbsp;' + H.t('kkal') + (basis ? basis + '&nbsp;' + H.unitOf(f) : '') + '</span></a></li>';
       }).join('') + '</ul>' : '') +
       '<div class="cluster kt-empty__actions">' +
-      (elsewhere ? '<button type="button" class="btn btn--primary" data-allcats data-fk="empty-allcats">Cari di semua kategori</button>' : '') +
-      '<button type="button" class="btn ' + (elsewhere ? 'btn--ghost' : 'btn--primary') + '" data-reset data-fk="empty-reset">Hapus filter</button>' +
+      (elsewhere ? '<button type="button" class="btn btn--primary" data-allcats data-fk="empty-allcats">' + H.t('Cari di semua kategori') + '</button>' : '') +
+      '<button type="button" class="btn ' + (elsewhere ? 'btn--ghost' : 'btn--primary') + '" data-reset data-fk="empty-reset">' + H.t('Hapus filter') + '</button>' +
       '</div></div>';
   }
 
   /* ------------------------------------------------------------------ */
   /* Rendering                                                            */
   /* ------------------------------------------------------------------ */
+  /** "12 makanan", "7 dari 50 makanan untuk “ayam” di kategori lauk-pauk", "Tidak ada makanan untuk “x”".
+      It always starts with the number when there is one: render() bolds that first word. */
   function countText(r) {
     var n = r.list.length;
-    var s = (n ? H.fmt(n) : 'Tidak ada');
+    var s;
     // with a search or category active, say how much of the whole list is left (as resep does)
-    if (n && (r.q || state.kat) && n < foods.length) s += ' dari ' + H.fmt(foods.length);
-    s += ' makanan';
-    if (r.q) s += ' untuk “' + r.q + '”';
-    if (state.kat) s += ' di kategori ' + H.categoryLabel(state.kat).toLowerCase();
+    if (!n) s = H.t('Tidak ada makanan');
+    else if ((r.q || state.kat) && n < foods.length) s = H.t('{n} dari {total} makanan', { n: H.fmt(n), total: H.fmt(foods.length) });
+    else s = H.t('{n} makanan', { n: H.fmt(n) });
+    if (r.q) s = H.t('{count} untuk “{q}”', { count: s, q: r.q });
+    if (state.kat) s = H.t('{count} di kategori {cat}', { count: s, cat: catInSentence() });
     return s;
   }
 
   function buildChips() {
-    var cats = [{ id: '', label: 'Semua' }].concat(H.CATEGORIES.filter(function (c) { return catTotals[c.id]; }));
+    var cats = [{ id: '', label: H.t('Semua') }].concat(H.CATEGORIES.filter(function (c) { return catTotals[c.id]; }));
     el.cats.innerHTML = cats.map(function (c) {
       return '<button type="button" class="chip" data-kat="' + H.esc(c.id) + '" aria-pressed="false">' +
         H.esc(c.label) + ' <span class="chip__count">0</span></button>';
@@ -279,7 +314,7 @@
     var sig = keys.join(',');
     if (el.sort.getAttribute('data-sig') !== sig) {
       el.sort.innerHTML = keys.map(function (k) {
-        return '<option value="' + k + '">' + H.esc(SORTS[k].label) + '</option>';
+        return '<option value="' + k + '">' + H.esc(sortLabel(k)) + '</option>';
       }).join('');
       el.sort.setAttribute('data-sig', sig);
     }
@@ -308,7 +343,7 @@
   function flushURL() { if (urlTimer) writeURL(); }
 
   function updateTitle(q) {
-    var t = 'Kalori makanan';
+    var t = H.t('Kalori makanan');
     if (state.kat) t += ' · ' + H.categoryLabel(state.kat);
     if (q) t = '“' + q + '” · ' + t;
     H.setTitle(t);
@@ -343,7 +378,7 @@
     el.count.innerHTML = r.list.length
       ? '<b>' + H.fmt(r.list.length) + '</b> ' + escNb(text.replace(/^\S+\s/, ''))
       : escNb(text);
-    if (fromUser) announce(sayOrder && r.list.length && r.sort !== 'cocok' ? text + ', urut ' + SORTS[r.sort].label.toLowerCase() : text);
+    if (fromUser) announce(sayOrder && r.list.length && r.sort !== 'cocok' ? H.t('{count}, urut {order}', { count: text, order: inSentence(sortLabel(r.sort)) }) : text);
     else el.live.textContent = text;
     if (el.head) el.head.hidden = !r.list.length; // the empty state carries its own title + reset
     if (el.reset) el.reset.hidden = !(r.q || state.kat);
@@ -388,7 +423,7 @@
      dialog (detail >= 2 or within 400 ms of opening), so no page-level guard is needed here */
   function openAdd(id) {
     var f = has(byId, id) ? byId[id] : null;
-    if (!f) { H.ui.toast('Makanan ini tidak ditemukan lagi. Muat ulang halaman, lalu coba lagi.'); return; }
+    if (!f) { H.ui.toast(H.t('Makanan ini tidak ditemukan lagi. Muat ulang halaman, lalu coba lagi.')); return; }
     H.ui.addToJournal({ food: f });
   }
 
@@ -529,8 +564,8 @@
     // the real count; without data the static lead stays and the empty state explains what went wrong
     var lead = H.$('[data-lead]');
     if (lead && foods.length) {
-      lead.innerHTML = H.fmt(foods.length) + '&nbsp;makanan dan minuman <span class="nw">sehari-hari</span>, lengkap dengan karbohidrat, protein, dan lemaknya. ' +
-        'Angkanya untuk satu porsi yang umum disantap, dan takarannya bisa kamu ubah di halaman detail.';
+      lead.innerHTML = H.t('{n}&nbsp;makanan dan minuman <span class="nw">sehari-hari</span>, lengkap dengan karbohidrat, protein, dan lemaknya. ' +
+        'Angkanya untuk satu porsi yang umum disantap, dan takarannya bisa kamu ubah di halaman detail.', { n: H.fmt(foods.length) });
     }
 
     buildChips();

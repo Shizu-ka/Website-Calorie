@@ -47,6 +47,8 @@
   .kt-fs { flex: 1 1 auto; }
   .kt-fs .seg { display: flex; flex-wrap: nowrap; }
   .kt-fs .seg label { flex: 1 1 auto; justify-content: center; padding: 0 0.7rem; white-space: nowrap; }
+  /* English labels are longer ("Per serving", "Cards"): a little less padding keeps both toggles on one row down to 360px */
+  .kt-fs .seg label:lang(en) { padding: 0 0.5rem; }
   /* category chips scroll sideways, edge to edge, instead of stacking four rows deep */
   .kt-cats {
     flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;

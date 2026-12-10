@@ -8,6 +8,11 @@
   <meta name="theme-color" content="#1d4a31">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('hical.v2.theme')||'null');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}
+  /* language before the first paint: ?lang=id|en (remembered), else a remembered choice, else the device time zone (Indonesian zones: id, others: en), else the browser language. Only explicit choices are stored. */
+  var h=document.documentElement,L=null,z='';try{L=new URLSearchParams(location.search).get('lang')}catch(e){}
+  if(L==='id'||L==='en'){try{localStorage.setItem('hical.v2.lang',JSON.stringify(L))}catch(e){}}else{L=null;try{L=JSON.parse(localStorage.getItem('hical.v2.lang')||'null')}catch(e){}}
+  if(L!=='id'&&L!=='en'){try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}L=z?(/^Asia\/(Jakarta|Pontianak|Makassar|Jayapura|Ujung_Pandang)$/.test(z)?'id':'en'):(/^i[dn](?![a-z])/i.test((navigator.languages&&navigator.languages[0])||navigator.language||'')?'id':'en')}
+  h.lang=L;if(L==='en')h.classList.add('i18n-pending');
   /* font preloads over http(s) only: from file:// Chrome refuses a crossorigin preload (the @font-face rules still load) */
   if(location.protocol!=='file:')['archivo-latin','jakarta-latin'].forEach(function(n){var l=document.createElement('link');l.rel='preload';l.as='font';l.type='font/woff2';l.crossOrigin='anonymous';l.href='assets/fonts/'+n+'.woff2';document.head.appendChild(l)})})()</script>
   <link rel="stylesheet" href="assets/css/hical.css">
@@ -15,6 +20,11 @@
   <script defer src="assets/js/data-ref.js"></script>
   <script defer src="assets/js/data-foods.js"></script>
   <script defer src="assets/js/data-recipes.js"></script>
+  <script defer src="assets/js/data-ref-en.js"></script>
+  <script defer src="assets/js/data-foods-en.js"></script>
+  <script defer src="assets/js/data-recipes-en.js"></script>
+  <script defer src="assets/js/i18n/en-core.js"></script>
+  <script defer src="assets/js/i18n/en-resep.js"></script>
   <script defer src="assets/js/core.js"></script>
   <script defer src="assets/js/pages/resep.js"></script>
 </head>
@@ -24,9 +34,9 @@
   <main id="main">
     <header class="page-head">
       <div class="wrap rhead">
-        <p class="eyebrow">Resep rumahan</p>
-        <h1 class="display h2 rhead__title">Mau masak apa hari ini?</h1>
-        <p class="lead">Resep rumahan dengan takaran yang jelas dan info gizi per porsi. Cari dari nama masakan, atau dari bahan yang sudah ada di dapurmu.</p>
+        <p class="eyebrow" data-i18n>Resep rumahan</p>
+        <h1 class="display h2 rhead__title" data-i18n>Mau masak apa hari ini?</h1>
+        <p class="lead" data-i18n>Resep rumahan dengan takaran yang jelas dan info gizi per porsi. Cari dari nama masakan, atau dari bahan yang sudah ada di dapurmu.</p>
       </div>
     </header>
 
@@ -37,32 +47,32 @@
     <section class="section section--tight rlist" aria-labelledby="list-title">
       <div class="wrap">
         <div class="rlist__head">
-          <h2 class="display h3" id="list-title">Semua resep</h2>
-          <p class="muted" data-finder-hint>Ketik satu bahan atau beberapa sekaligus, misalnya “santan” atau “telur tempe”, untuk melihat resep yang memakainya.</p>
+          <h2 class="display h3" id="list-title" data-i18n>Semua resep</h2>
+          <p class="muted" data-finder-hint data-i18n>Ketik satu bahan atau beberapa sekaligus, misalnya “santan” atau “telur tempe”, untuk melihat resep yang memakainya.</p>
         </div>
 
         <div class="finder" data-finder>
           <form class="search finder__search" role="search" data-finder-form>
-            <label class="visually-hidden" for="resep-q">Cari resep atau bahan</label>
+            <label class="visually-hidden" for="resep-q" data-i18n>Cari resep atau bahan</label>
             <div class="search__box">
               <svg class="search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <input class="search__input" id="resep-q" name="q" type="search" maxlength="80" placeholder="Nama resep atau bahan" autocomplete="off" enterkeyhint="search" data-hc-search>
+              <input class="search__input" id="resep-q" name="q" type="search" maxlength="80" placeholder="Nama resep atau bahan" autocomplete="off" enterkeyhint="search" data-hc-search data-i18n-attr="placeholder">
               <span class="search__kbd" aria-hidden="true">/</span>
-              <button class="search__clear" type="button" aria-label="Hapus pencarian"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+              <button class="search__clear" type="button" aria-label="Hapus pencarian" data-i18n-attr="aria-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
           </form>
 
           <div class="finder__row">
             <div class="finder__group" role="group" aria-labelledby="lvl-label">
-              <span class="eyebrow finder__label" id="lvl-label">Tingkat kesulitan</span>
+              <span class="eyebrow finder__label" id="lvl-label" data-i18n>Tingkat kesulitan</span>
               <div class="chips" data-levels></div>
             </div>
             <div class="finder__group" role="group" aria-labelledby="time-label">
-              <span class="eyebrow finder__label" id="time-label">Total waktu</span>
+              <span class="eyebrow finder__label" id="time-label" data-i18n>Total waktu</span>
               <div class="chips" data-quick-host></div>
             </div>
             <div class="finder__group finder__sort">
-              <label class="eyebrow finder__label" for="resep-sort">Urutkan</label>
+              <label class="eyebrow finder__label" for="resep-sort" data-i18n>Urutkan</label>
               <select class="select select--pill" id="resep-sort" data-sort></select>
             </div>
           </div>
@@ -70,15 +80,15 @@
 
         <div class="results-bar">
           <p class="results-count" role="status" aria-live="polite" data-count></p>
-          <button class="btn btn--sm results-bar__reset" type="button" data-reset hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>Hapus filter</button>
+          <button class="btn btn--sm results-bar__reset" type="button" data-reset hidden data-i18n><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>Hapus filter</button>
         </div>
 
         <div class="grid-cards" data-results></div>
 
         <div class="empty" data-empty hidden>
-          <p class="empty__title">Belum ada resep yang cocok</p>
+          <p class="empty__title" data-i18n>Belum ada resep yang cocok</p>
           <p class="muted empty__text" data-empty-text></p>
-          <button class="btn btn--primary" type="button" data-reset>Hapus filter</button>
+          <button class="btn btn--primary" type="button" data-reset data-i18n>Hapus filter</button>
         </div>
       </div>
     </section>
@@ -86,13 +96,13 @@
     <section class="section section--tight" aria-labelledby="note-title">
       <div class="wrap">
         <div class="rnote">
-          <h2 class="eyebrow" id="note-title">Tentang angka per porsi</h2>
+          <h2 class="eyebrow" id="note-title" data-i18n>Tentang angka per porsi</h2>
           <div class="rnote__grid">
-            <p class="rnote__lead">Info gizi di setiap resep adalah perkiraan, dihitung dari daftar bahannya.</p>
+            <p class="rnote__lead" data-i18n>Info gizi di setiap resep adalah perkiraan, dihitung dari daftar bahannya.</p>
             <div class="rnote__text">
-              <p class="muted">Setiap bahan dihitung sesuai takarannya memakai nilai TKPI Kemenkes RI atau USDA FoodData Central. Totalnya lalu dibagi dengan jumlah porsi di resep.</p>
-              <p class="muted">Hasil di dapurmu bisa berbeda. Besar porsi yang kamu ambil, merek bahan, dan banyaknya minyak yang ikut terserap mengubah angkanya.</p>
-              <a class="link-arrow" href="kalori.html">Cari kalori makanan lain <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+              <p class="muted" data-i18n>Setiap bahan dihitung sesuai takarannya memakai nilai TKPI Kemenkes RI atau USDA FoodData Central. Totalnya lalu dibagi dengan jumlah porsi di resep.</p>
+              <p class="muted" data-i18n>Hasil di dapurmu bisa berbeda. Besar porsi yang kamu ambil, merek bahan, dan banyaknya minyak yang ikut terserap mengubah angkanya.</p>
+              <a class="link-arrow" href="kalori.html" data-i18n>Cari kalori makanan lain <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
             </div>
           </div>
         </div>

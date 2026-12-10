@@ -1,4 +1,6 @@
-/* Hi!Cal v2 — jurnal (daily food journal) */
+/* Hi!Cal v2 — jurnal (daily food journal)
+   Text goes through H.t with the exact Indonesian as its key (English: assets/js/i18n/en-jurnal.js);
+   dates and numbers follow H.locale. */
 (function () {
   'use strict';
   var H = window.HiCal;
@@ -19,14 +21,15 @@
   var LAST_MEAL = MEAL_IDS[MEAL_IDS.length - 1];
 
   function dtf(o) {
-    try { return new Intl.DateTimeFormat('id-ID', o); } catch (e) { return new Intl.DateTimeFormat(undefined, o); }
+    try { return new Intl.DateTimeFormat(H.locale, o); } catch (e) { return new Intl.DateTimeFormat(undefined, o); }
   }
   var DF = {
     long: dtf({ weekday: 'long', day: 'numeric', month: 'long' }),
     longY: dtf({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     wd: dtf({ weekday: 'long' }),
     wdShort: dtf({ weekday: 'short' }),
-    month: dtf({ month: 'long' })
+    month: dtf({ month: 'long' }),
+    navY: dtf({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   };
 
   var state = { day: null, meal: null, mealPinned: false, editing: null, focusAfter: null, live: '', shownToday: null };
@@ -52,14 +55,31 @@
   function thisYear(d) { return d.getFullYear() === new Date().getFullYear(); }
   /** "Rabu, 9 Desember" (+ year when not this year) */
   function dateText(k) { var d = parse(k); return (thisYear(d) ? DF.long : DF.longY).format(d); }
-  /** "Rabu 9 Desember" — for spoken labels */
+  /** the day nav's date: English shortens a date from another year ("Wed, Sep 24, 2025") so it fits a 360px screen */
+  function navDate(k) { var d = parse(k); return H.lang === 'en' && !thisYear(d) ? DF.navY.format(d) : dateText(k); }
+  /** "Rabu 9 Desember" — for spoken labels (English: "Wednesday, December 9") */
   function plainDate(k) {
     var d = parse(k);
+    if (H.lang === 'en') return dateText(k);
     return DF.wd.format(d) + ' ' + d.getDate() + ' ' + DF.month.format(d) + (thisYear(d) ? '' : ' ' + d.getFullYear());
   }
   function relText(k) {
     var n = daysAgo(k);
-    return n === 0 ? 'Hari ini' : n === 1 ? 'Kemarin' : H.fmt(n) + ' hari lalu';
+    return n === 0 ? H.t('Hari ini') : n === 1 ? H.t('Kemarin') : H.t('{n} hari lalu', { n: H.fmt(n) });
+  }
+  /** a day/entry count: raw in Indonesian, as before ("1050"); en-US grouping in English ("1,050").
+      H.fmt(1) is "1", so English singular forms still apply */
+  function countText(n) { return H.lang === 'en' ? H.fmt(n) : n; }
+  /** "3 hari", "12 catatan" (English: "3 days", "12 entries") */
+  function daysText(n) { return H.t('{n} hari', { n: countText(n) }); }
+  function entriesText(n) { return H.t('{n} catatan', { n: countText(n) }); }
+  /** "serat dan gula" (English: "fiber and sugar", "fiber, sugar, and sodium") */
+  function joinAnd(list) {
+    if (H.lang === 'en' && list.length > 1) {
+      try { return new Intl.ListFormat(H.locale, { type: 'conjunction' }).format(list); } catch (e) { /* old browsers */ }
+      return list.slice(0, -1).join(', ') + (list.length > 2 ? ',' : '') + ' and ' + list[list.length - 1];
+    }
+    return list.join(' dan ');
   }
 
   /* ------------------------------------------------------------------ */
@@ -159,7 +179,19 @@
     }
     return MEAL_IDS[0];
   }
-  function kcalText(n) { return H.fmt(n) + ' kkal'; }
+  function kcalText(n) { return H.fmt(n) + ' ' + H.t('kkal'); }
+  /** the Indonesian name of an entry's food or recipe (English pages may show it untranslated) */
+  function origName(e, i) {
+    if (!i) return null;
+    if (i.kind === 'recipe') { var r = H.recipeById(e.recipeId); return r ? r.titleId : null; }
+    return i.food ? i.food.nameId : null;
+  }
+  /** ' lang="id"' on a dish name the English data leaves in Indonesian; '' otherwise and in Indonesian */
+  function nameAttr(e, i) { return H.i18n.idLangAttr(i.name, origName(e, i)); }
+  /** escaped name, wrapped in <span lang="id"> when it is an untranslated dish name */
+  function langSpan(name, attr) { return attr ? '<span' + attr + '>' + H.esc(name) + '</span>' : H.esc(name); }
+  function nameHTML(e, i) { return langSpan(i.name, nameAttr(e, i)); }
+  function foodNameHTML(f) { return langSpan(f.name, H.i18n.idLangAttr(f.name, f.nameId)); }
   /** escaped amount text with number and unit kept together ("(70 g)" never breaks before "g)"): core's H.escNb */
   function amountHTML(s) { return H.escNb(s); }
   function icon(name) { return H.ui.icon(name); }
@@ -208,54 +240,56 @@
 
   function announce(totals, tg) {
     var left = tg.kcal - totals.kcal;
-    var msg = (isToday(state.day) ? 'Hari ini' : dateText(state.day)) + ': ' + kcalText(totals.kcal) + ' dari ' + kcalText(tg.kcal) + ', ' +
-      (left >= 0 ? 'sisa ' : 'lebih ') + kcalText(Math.abs(left)) + '.';
+    var msg = H.t(left >= 0 ? '{day}: {total} dari {target}, sisa {left}.' : '{day}: {total} dari {target}, lebih {left}.', {
+      day: isToday(state.day) ? H.t('Hari ini') : dateText(state.day),
+      total: kcalText(totals.kcal), target: kcalText(tg.kcal), left: kcalText(Math.abs(left))
+    });
     if (msg !== state.live) { state.live = msg; els.live.textContent = msg; }
   }
 
   function renderHead() {
     var k = state.day, td = isToday(k);
-    els.title.textContent = td ? 'Isi piringmu hari ini' : dateText(k);
+    els.title.textContent = td ? H.t('Isi piringmu hari ini') : dateText(k);
     els.rel.textContent = relText(k);
-    els.date.textContent = dateText(k);
-    els.prev.setAttribute('aria-label', 'Hari sebelumnya, ' + plainDate(shift(k, -1)));
+    els.date.textContent = navDate(k);
+    els.prev.setAttribute('aria-label', H.t('Hari sebelumnya, {date}', { date: plainDate(shift(k, -1)) }));
     els.next.disabled = td;
-    els.next.setAttribute('aria-label', td ? 'Hari berikutnya' : 'Hari berikutnya, ' + plainDate(shift(k, 1)));
+    els.next.setAttribute('aria-label', td ? H.t('Hari berikutnya') : H.t('Hari berikutnya, {date}', { date: plainDate(shift(k, 1)) }));
     els.goToday.hidden = td;
-    H.setTitle(td ? 'Jurnal hari ini' : 'Jurnal ' + dateText(k));
+    H.setTitle(td ? H.t('Jurnal hari ini') : H.t('Jurnal {date}', { date: dateText(k) }));
   }
 
   function renderAddLabel() {
     var td = isToday(state.day);
-    els.addLabel.innerHTML = 'Tambah makanan ke <strong>' + H.esc(H.mealLabel(state.meal).toLowerCase()) + '</strong>' +
-      (td ? '' : ' <span class="jr-add__day">untuk ' + H.esc(dateText(state.day)) + '</span>');
+    els.addLabel.innerHTML = H.t('Tambah makanan ke <strong>{meal}</strong>', { meal: H.esc(H.mealLabel(state.meal).toLowerCase()) }) +
+      (td ? '' : ' <span class="jr-add__day">' + H.t('untuk {date}', { date: H.esc(dateText(state.day)) }) + '</span>');
   }
 
   function renderSummary(totals, tg) {
     var kcal = totals.kcal || 0, left = tg.kcal - kcal, over = left < 0;
     var pct = tg.kcal ? (kcal / tg.kcal) * 100 : 0;
     var td = isToday(state.day);
-    var refWord = tg.personal ? 'target' : 'acuan';
+    var personal = tg.personal;
     var macros = MACROS.map(function (m) {
       var v = totals[m.k] || 0, ref = tg[m.k] || 0, p = ref ? Math.min(100, (v / ref) * 100) : 0;
       return '<li class="macro">' +
-        '<div class="macro__row"><span class="macro__name"><i class="dot--' + m.k + '" aria-hidden="true"></i>' + m.label + '</span>' +
+        '<div class="macro__row"><span class="macro__name"><i class="dot--' + m.k + '" aria-hidden="true"></i>' + H.t(m.label) + '</span>' +
         '<span class="macro__val"><b>' + H.fmtG(v) + '</b> / ' + H.fmt(ref) + ' g</span></div>' +
         '<div class="meter meter--sm meter--' + m.k + '" aria-hidden="true" style="--value:' + p.toFixed(1) + '%"><span class="meter__fill"></span></div></li>';
     }).join('');
-    var src = tg.personal
-      ? '<p>' + kcalText(tg.kcal) + ' adalah target pribadimu dari Kalkulator.</p><a class="link-arrow" href="kalkulator.html" data-fk="src-link">Ubah target ' + icon('arrow-right') + '</a>'
-      : '<p>' + kcalText(tg.kcal) + ' adalah acuan label gizi untuk umum. Kebutuhanmu bisa lebih tinggi atau lebih rendah.</p><a class="link-arrow" href="kalkulator.html" data-fk="src-link">Hitung kebutuhanmu ' + icon('arrow-right') + '</a>';
+    var src = personal
+      ? '<p>' + H.t('{kcal} adalah target pribadimu dari Kalkulator.', { kcal: kcalText(tg.kcal) }) + '</p><a class="link-arrow" href="kalkulator.html" data-fk="src-link">' + H.t('Ubah target') + ' ' + icon('arrow-right') + '</a>'
+      : '<p>' + H.t('{kcal} adalah acuan label gizi untuk umum. Kebutuhanmu bisa lebih tinggi atau lebih rendah.', { kcal: kcalText(tg.kcal) }) + '</p><a class="link-arrow" href="kalkulator.html" data-fk="src-link">' + H.t('Hitung kebutuhanmu') + ' ' + icon('arrow-right') + '</a>';
 
     els.summary.innerHTML =
-      '<h2 class="eyebrow" id="sum-title">' + (td ? 'Energi hari ini' : 'Energi ' + H.esc(dateText(state.day))) + '</h2>' +
+      '<h2 class="eyebrow" id="sum-title">' + (td ? H.t('Energi hari ini') : H.t('Energi {date}', { date: H.esc(dateText(state.day)) })) + '</h2>' +
       '<div class="sum__energy">' +
-      '<p class="sum__big"><span class="num">' + H.fmt(kcal) + '</span><span class="sum__unit">kkal</span></p>' +
-      '<p class="sum__of">dari ' + refWord + ' <b class="tnum">' + kcalText(tg.kcal) + '</b></p></div>' +
+      '<p class="sum__big"><span class="num">' + H.fmt(kcal) + '</span><span class="sum__unit">' + H.t('kkal') + '</span></p>' +
+      '<p class="sum__of">' + H.t(personal ? 'dari target <b class="tnum">{kcal}</b>' : 'dari acuan <b class="tnum">{kcal}</b>', { kcal: kcalText(tg.kcal) }) + '</p></div>' +
       '<div class="meter' + (over ? ' is-over' : '') + '" aria-hidden="true" style="--value:' + Math.min(100, pct).toFixed(1) + '%"><span class="meter__fill"></span></div>' +
-      '<p class="sum__left' + (over ? ' is-over' : '') + '"><span>' + (over ? 'Lebih ' : 'Sisa ') + '<b class="tnum">' + kcalText(Math.abs(left)) + '</b></span>' +
-      '<span class="tnum">' + H.fmt(pct) + '% dari ' + refWord + '</span></p>' +
-      '<h3 class="visually-hidden">Zat gizi makro</h3>' +
+      '<p class="sum__left' + (over ? ' is-over' : '') + '"><span>' + H.t(over ? 'Lebih <b class="tnum">{kcal}</b>' : 'Sisa <b class="tnum">{kcal}</b>', { kcal: kcalText(Math.abs(left)) }) + '</span>' +
+      '<span class="tnum">' + H.t(personal ? '{pct}% dari target' : '{pct}% dari acuan', { pct: H.fmt(pct) }) + '</span></p>' +
+      '<h3 class="visually-hidden">' + H.t('Zat gizi makro') + '</h3>' +
       '<ul class="sum__macros" role="list">' + macros + '</ul>' +
       '<div class="sum__src">' + src + '</div>';
   }
@@ -269,10 +303,10 @@
       return '<section class="meal' + (items.length ? '' : ' meal--empty') + '" aria-labelledby="meal-' + m.id + '">' +
         '<div class="meal__head">' +
         '<h2 class="meal__title" id="meal-' + m.id + '">' + H.esc(m.label) + '</h2>' +
-        (items.length ? '<p class="meal__kcal"><span class="num">' + H.fmt(sub) + '</span> kkal</p>' : '') +
+        (items.length ? '<p class="meal__kcal"><span class="num">' + H.fmt(sub) + '</span> ' + H.t('kkal') + '</p>' : '') +
         '<button class="btn btn--sm meal__add" type="button" data-add="' + m.id + '" data-fk="add-' + m.id + '">' + icon('plus') +
-        '<span class="meal__add-text">Tambah</span><span class="visually-hidden"> ke ' + H.esc(m.label.toLowerCase()) + '</span></button></div>' +
-        (items.length ? '<ul class="entries" role="list">' + items.map(entryHTML).join('') + '</ul>' : '<p class="meal__none">Belum ada catatan.</p>') +
+        '<span class="meal__add-text">' + H.t('Tambah') + '</span><span class="visually-hidden"> ' + H.t('ke {meal}', { meal: H.esc(m.label.toLowerCase()) }) + '</span></button></div>' +
+        (items.length ? '<ul class="entries" role="list">' + items.map(entryHTML).join('') + '</ul>' : '<p class="meal__none">' + H.t('Belum ada catatan.') + '</p>') +
         '</section>';
     }).join('') + '</div>';
   }
@@ -281,25 +315,26 @@
     var i = infoOf(e), id = H.esc(e.id);
     if (!i) {
       return '<li class="entry entry--missing" data-id="' + id + '">' +
-        '<div class="entry__main"><span class="entry__name">Item tidak ditemukan</span>' +
-        '<span class="entry__amt">Datanya sudah tidak ada di Hi!Cal. Hapus catatan ini.</span></div>' +
-        '<p class="entry__kcal"><span aria-hidden="true">–</span><span class="visually-hidden">Energi tidak diketahui</span></p>' +
-        '<div class="entry__actions">' + delBtn(e, 'Item tidak ditemukan') + '</div></li>';
+        '<div class="entry__main"><span class="entry__name">' + H.t('Item tidak ditemukan') + '</span>' +
+        '<span class="entry__amt">' + H.t('Datanya sudah tidak ada di Hi!Cal. Hapus catatan ini.') + '</span></div>' +
+        '<p class="entry__kcal"><span aria-hidden="true">–</span><span class="visually-hidden">' + H.t('Energi tidak diketahui') + '</span></p>' +
+        '<div class="entry__actions">' + delBtn(e, H.esc(H.t('Item tidak ditemukan'))) + '</div></li>';
     }
     if (state.editing && state.editing.id === e.id) return editHTML(e, i);
     return '<li class="entry" data-id="' + id + '">' +
-      '<div class="entry__main"><a class="entry__name" href="' + H.esc(i.href) + '" data-fk="link-' + id + '">' + H.esc(i.name) + '</a>' +
-      '<span class="entry__amt">' + (i.kind === 'recipe' ? '<span class="badge badge--kunyit">Resep</span> ' : '') + amountHTML(i.amount) + '</span></div>' +
-      '<p class="entry__kcal"><span class="num">' + H.fmt(i.nutrients.kcal) + '</span> kkal</p>' +
+      '<div class="entry__main"><a class="entry__name" href="' + H.esc(i.href) + '" data-fk="link-' + id + '"' + nameAttr(e, i) + '>' + H.esc(i.name) + '</a>' +
+      '<span class="entry__amt">' + (i.kind === 'recipe' ? '<span class="badge badge--kunyit">' + H.t('Resep', null, 'badge') + '</span> ' : '') + amountHTML(i.amount) + '</span></div>' +
+      '<p class="entry__kcal"><span class="num">' + H.fmt(i.nutrients.kcal) + '</span> ' + H.t('kkal') + '</p>' +
       '<div class="entry__actions">' +
       '<button class="btn btn--ghost entry__btn" type="button" data-act="edit" data-id="' + id + '" data-fk="edit-' + id + '">' + icon('pencil') +
-      '<span class="entry__btn-text">Ubah</span><span class="visually-hidden"> ' + H.esc(i.name) + '</span></button>' +
-      delBtn(e, i.name) + '</div></li>';
+      '<span class="entry__btn-text">' + H.t('Ubah') + '</span><span class="visually-hidden"> ' + nameHTML(e, i) + '</span></button>' +
+      delBtn(e, nameHTML(e, i)) + '</div></li>';
   }
-  function delBtn(e, name) {
+  /** nameHtml: the entry's name, already escaped (and marked lang="id" when it is Indonesian on an English page) */
+  function delBtn(e, nameHtml) {
     var id = H.esc(e.id);
     return '<button class="btn btn--ghost entry__btn entry__btn--del" type="button" data-act="del" data-id="' + id + '" data-fk="del-' + id + '">' + icon('trash') +
-      '<span class="entry__btn-text">Hapus</span><span class="visually-hidden"> ' + H.esc(name) + '</span></button>';
+      '<span class="entry__btn-text">' + H.t('Hapus') + '</span><span class="visually-hidden"> ' + nameHtml + '</span></button>';
   }
 
   function editSpec(e, i) {
@@ -310,6 +345,8 @@
   /** core's reader, as in the add dialog: "1,5" porsi = 1.5; "1.000" g = 1000. NaN when it isn't a number */
   function parseAmount(raw, recipe) { return H.parseAmount(raw, recipe); }
   function amountText(v, recipe) { return recipe ? H.fmt(v, 1) : String(v); }
+  /** the unit beside the amount field: "porsi", "g", "ml" (English: "serving" / "servings" by the typed amount) */
+  function unitWord(s, v) { return H.unitLabel(s.unit, v > 0 ? v : s.value); }
   function editKcal(e, i, v) {
     if (!(v > 0) || v > editSpec(e, i).max) return null;
     if (i.kind === 'recipe') { var r = H.recipeById(e.recipeId); return r ? r.perServing.kcal * v : null; }
@@ -318,23 +355,23 @@
   function editHTML(e, i) {
     var s = editSpec(e, i), id = H.esc(e.id);
     var raw = state.editing.value != null ? state.editing.value : amountText(s.value, s.recipe);
-    var k = editKcal(e, i, parseAmount(raw, s.recipe));
+    var v = parseAmount(raw, s.recipe), k = editKcal(e, i, v);
     // text fields, as in core's add dialog: "1,5" porsi works everywhere (number fields drop the comma in
     // many browsers) and "1.000" g stays one thousand (a number field reads it as 1 and steps from there)
     var type = 'type="text" inputmode="' + (s.recipe ? 'decimal' : 'numeric') + '" autocomplete="off" spellcheck="false"';
     return '<li class="entry is-editing" data-id="' + id + '">' +
-      '<div class="entry__main"><span class="entry__name">' + H.esc(i.name) + '</span>' +
-      '<span class="entry__amt">Sekarang ' + amountHTML(i.amount) + ', ' + kcalText(i.nutrients.kcal) + '</span></div>' +
+      '<div class="entry__main"><span class="entry__name"' + nameAttr(e, i) + '>' + H.esc(i.name) + '</span>' +
+      '<span class="entry__amt">' + H.t('Sekarang {amount}, {kcal}', { amount: amountHTML(i.amount), kcal: kcalText(i.nutrients.kcal) }) + '</span></div>' +
       '<form class="entry__edit" data-edit-form data-id="' + id + '" novalidate>' +
-      '<label class="visually-hidden" for="jr-edit">Jumlah ' + H.esc(i.name) + ' dalam ' + s.word + '</label>' +
+      '<label class="visually-hidden" for="jr-edit">' + H.t(s.recipe ? 'Jumlah {name} dalam porsi' : s.word === 'mililiter' ? 'Jumlah {name} dalam mililiter' : 'Jumlah {name} dalam gram', { name: nameHTML(e, i) }) + '</label>' +
       '<div class="input-unit entry__input"><input class="input" id="jr-edit" ' + type +
       ' value="' + H.esc(raw) + '" data-fk="edit-input"' +
-      ' aria-describedby="jr-edit-kcal jr-edit-hint"><span class="input-unit__u" aria-hidden="true">' + s.unit + '</span></div>' +
+      ' aria-describedby="jr-edit-kcal jr-edit-hint"><span class="input-unit__u" aria-hidden="true">' + unitWord(s, v) + '</span></div>' +
       '<p class="entry__preview tnum" id="jr-edit-kcal" aria-live="polite">' + (k == null ? '–' : '≈ ' + kcalText(k)) + '</p>' +
       '<div class="entry__edit-btns">' +
-      '<button class="btn btn--primary btn--sm" type="submit">Simpan</button>' +
-      '<button class="btn btn--ghost btn--sm" type="button" data-act="cancel">Batal</button></div>' +
-      '<p class="entry__hint" id="jr-edit-hint">Enter untuk menyimpan, Esc untuk batal.</p>' +
+      '<button class="btn btn--primary btn--sm" type="submit">' + H.t('Simpan') + '</button>' +
+      '<button class="btn btn--ghost btn--sm" type="button" data-act="cancel">' + H.t('Batal') + '</button></div>' +
+      '<p class="entry__hint" id="jr-edit-hint">' + H.t('Enter untuk menyimpan, Esc untuk batal.') + '</p>' +
       '<p class="field__error" id="jr-edit-err" role="alert" hidden></p>' +
       '</form></li>';
   }
@@ -351,14 +388,14 @@
   function emptyHTML() {
     var td = isToday(state.day), foods = quickFoods();
     return '<div class="empty jr-empty">' +
-      '<h2 class="empty__title" tabindex="-1" data-fk="empty">' + (td ? 'Piringmu masih kosong' : 'Belum ada catatan di tanggal ini') + '</h2>' +
+      '<h2 class="empty__title" tabindex="-1" data-fk="empty">' + (td ? H.t('Piringmu masih kosong') : H.t('Belum ada catatan di tanggal ini')) + '</h2>' +
       '<p class="muted jr-empty__text">' + (td
-        ? 'Catat makanan pertamamu hari ini. Cari lewat kolom di atas, atau mulai dari yang sering kamu makan.'
-        : 'Lupa mencatat? Kamu masih bisa menambahkannya sekarang. Cari lewat kolom di atas, atau pilih di bawah ini.') + '</p>' +
-      (foods.length ? '<div class="jr-quick"><h3 class="eyebrow" id="jr-quick-title">Tambah cepat</h3>' +
+        ? H.t('Catat makanan pertamamu hari ini. Cari lewat kolom di atas, atau mulai dari yang sering kamu makan.')
+        : H.t('Lupa mencatat? Kamu masih bisa menambahkannya sekarang. Cari lewat kolom di atas, atau pilih di bawah ini.')) + '</p>' +
+      (foods.length ? '<div class="jr-quick"><h3 class="eyebrow" id="jr-quick-title">' + H.t('Tambah cepat') + '</h3>' +
         '<ul class="chips jr-quick__list" role="list" aria-labelledby="jr-quick-title">' + foods.map(function (f) {
           return '<li><button class="chip jr-chip" type="button" data-quick="' + H.esc(f.id) + '" data-fk="quick-' + H.esc(f.id) + '">' + icon('plus') +
-            '<span class="visually-hidden">Tambah </span>' + H.esc(f.name) + ' <span class="chip__count">' + kcalText(H.nutrients(f).kcal) + '</span></button></li>';
+            '<span class="visually-hidden">' + H.t('Tambah') + ' </span>' + foodNameHTML(f) + ' <span class="chip__count">' + kcalText(H.nutrients(f).kcal) + '</span></button></li>';
         }).join('') + '</ul></div>' : '') +
       '</div>';
   }
@@ -368,10 +405,10 @@
     var td = isToday(state.day);
     els.actions.hidden = false;
     els.actions.innerHTML =
-      '<button class="btn btn--sm" type="button" data-act="copy" data-fk="act-copy">' + icon('copy') + 'Salin ringkasan</button>' +
-      (td ? '' : '<button class="btn btn--sm" type="button" data-act="to-today" data-fk="act-today">' + icon('calendar') + 'Salin ke hari ini</button>') +
+      '<button class="btn btn--sm" type="button" data-act="copy" data-fk="act-copy">' + icon('copy') + H.t('Salin ringkasan') + '</button>' +
+      (td ? '' : '<button class="btn btn--sm" type="button" data-act="to-today" data-fk="act-today">' + icon('calendar') + H.t('Salin ke hari ini') + '</button>') +
       '<button class="btn btn--sm btn--ghost btn--danger jr-actions__clear" type="button" data-act="clear" data-fk="act-clear">' + icon('trash') +
-      (td ? 'Kosongkan hari ini' : 'Kosongkan hari itu') + '</button>';
+      (td ? H.t('Kosongkan hari ini') : H.t('Kosongkan hari itu')) + '</button>';
   }
 
   /* ----- day total as the signature nutrition label ----- */
@@ -387,13 +424,15 @@
     var td = isToday(state.day);
     els.label.hidden = false;
     els.label.innerHTML = H.ui.nutritionLabel(n, {
-      name: 'Total makan ' + (td ? 'hari ini' : dateText(state.day)),
-      serving: infos.length + ' catatan',
+      name: td ? H.t('Total makan hari ini') : H.t('Total makan {date}', { date: dateText(state.day) }),
+      serving: entriesText(infos.length),
       level: 2,
       target: tg
     }) + (partial.length
-      ? '<p class="jr-label__note">Data ' + partial.join(' dan ') + ' belum tersedia untuk sebagian makanan, jadi totalnya bisa lebih tinggi dari yang tertulis.</p>'
-      : '<p class="jr-label__note">Total semua catatan di tanggal ini. Angka gizi adalah perkiraan.</p>');
+      ? '<p class="jr-label__note">' + H.t('Data {list} belum tersedia untuk sebagian makanan, jadi totalnya bisa lebih tinggi dari yang tertulis.', {
+        list: joinAnd(partial.map(function (w) { return H.t(w); }))
+      }) + '</p>'
+      : '<p class="jr-label__note">' + H.t('Total semua catatan di tanggal ini. Angka gizi adalah perkiraan.') + '</p>');
   }
 
   /* ----- 7-day chart ----- */
@@ -406,7 +445,7 @@
     var maxV = Math.max.apply(null, days.map(function (d) { return d.kcal; }).concat([tg.kcal]));
     var scale = maxV * 1.18 || 1;
     var logged = days.filter(function (d) { return d.n > 0; });
-    var refWord = tg.personal ? 'target' : 'acuan';
+    var personal = tg.personal;
 
     // nothing logged in the window: a short note instead of seven empty bars
     var empty = !logged.length;
@@ -414,21 +453,21 @@
     els.weekAvg.hidden = empty;
     if (empty) {
       els.weekAvg.innerHTML = '';
-      els.week.innerHTML = '<p class="week-empty"><b>Belum ada catatan dalam 7 hari ini.</b> ' +
-        'Grafik energi harian muncul setelah kamu mencatat makanan. ' +
-        (tg.personal ? 'Target harianmu ' : 'Acuan harian ') + H.fmt(tg.kcal) + '&nbsp;kkal.</p>';
+      els.week.innerHTML = '<p class="week-empty"><b>' + H.t('Belum ada catatan dalam 7 hari ini.') + '</b> ' +
+        H.t('Grafik energi harian muncul setelah kamu mencatat makanan.') + ' ' +
+        H.t(personal ? 'Target harianmu {kcal}&nbsp;kkal.' : 'Acuan harian {kcal}&nbsp;kkal.', { kcal: H.fmt(tg.kcal) }) + '</p>';
       return;
     }
 
     var avg = logged.reduce(function (s, d) { return s + d.kcal; }, 0) / logged.length;
-    els.weekAvg.innerHTML = '<span class="eyebrow">Rata-rata</span> <span class="week-avg__fig"><span class="num">' + H.fmt(avg) + '</span> kkal/hari</span> ' +
-      '<span class="week-avg__note">dari ' + logged.length + ' hari yang tercatat</span>';
+    els.weekAvg.innerHTML = '<span class="eyebrow">' + H.t('Rata-rata') + '</span> <span class="week-avg__fig"><span class="num">' + H.fmt(avg) + '</span> ' + H.t('kkal/hari') + '</span> ' +
+      '<span class="week-avg__note">' + H.t('dari {n} hari yang tercatat', { n: logged.length }) + '</span>';
 
     var bars = days.map(function (d) {
       var cur = d.k === state.day, over = d.n && d.kcal > tg.kcal;
       var h = d.n ? Math.max(1.2, (d.kcal / scale) * 100) : 0;
       var date = parse(d.k);
-      var label = plainDate(d.k) + ': ' + (d.n ? kcalText(d.kcal) + (over ? ', di atas ' + refWord : '') : 'belum ada catatan');
+      var label = plainDate(d.k) + ': ' + (d.n ? kcalText(d.kcal) + (over ? H.t(personal ? ', di atas target' : ', di atas acuan') : '') : H.t('belum ada catatan'));
       return '<li><button class="week__bar' + (d.n ? '' : ' is-blank') + '" type="button" data-day-key="' + d.k + '" data-fk="bar-' + d.k + '"' +
         (cur ? ' aria-current="date"' : '') + ' aria-label="' + H.esc(label) + '" style="--h:' + h.toFixed(2) + '%">' +
         '<span class="week__area" aria-hidden="true"><span class="week__fill"></span>' +
@@ -438,18 +477,18 @@
     }).join('');
 
     els.week.innerHTML =
-      '<div class="week-legend" aria-hidden="true"><span><i class="week-legend__cur"></i>Hari yang dibuka</span>' +
-      '<span><i class="week-legend__line"></i>' + (tg.personal ? 'Target ' : 'Acuan ') + kcalText(tg.kcal) + '</span></div>' +
+      '<div class="week-legend" aria-hidden="true"><span><i class="week-legend__cur"></i>' + H.t('Hari yang dibuka') + '</span>' +
+      '<span><i class="week-legend__line"></i>' + H.t(personal ? 'Target {kcal}' : 'Acuan {kcal}', { kcal: kcalText(tg.kcal) }) + '</span></div>' +
       '<div class="week" style="--t:' + (tg.kcal / scale).toFixed(4) + '">' +
       '<span class="week__target" aria-hidden="true"></span>' +
-      '<ol class="week__bars" role="list" aria-label="Energi harian, 7 hari sampai ' + H.esc(plainDate(state.day)) + '. Pilih hari untuk membukanya.">' + bars + '</ol></div>';
+      '<ol class="week__bars" role="list" aria-label="' + H.t('Energi harian, 7 hari sampai {date}. Pilih hari untuk membukanya.', { date: H.esc(plainDate(state.day)) }) + '">' + bars + '</ol></div>';
   }
 
   function renderStats(all) {
     var s = stats(all);
     els.stats.textContent = s.entries
-      ? 'Tersimpan di peramban ini: ' + s.days + ' hari, ' + s.entries + ' catatan.'
-      : 'Belum ada catatan tersimpan di peramban ini.';
+      ? H.t('Tersimpan di peramban ini: {days}, {entries}.', { days: daysText(s.days), entries: entriesText(s.entries) })
+      : H.t('Belum ada catatan tersimpan di peramban ini.');
   }
 
   /* ------------------------------------------------------------------ */
@@ -479,7 +518,7 @@
         }
       });
     } catch (e) {
-      H.ui.toast('Formulir tambah tidak bisa dibuka. Muat ulang halaman, lalu coba lagi.');
+      H.ui.toast(H.t('Formulir tambah tidak bisa dibuka. Muat ulang halaman, lalu coba lagi.'));
     }
   }
 
@@ -514,9 +553,13 @@
     var err = H.$('#jr-edit-err');
     if (err) err.hidden = true;
     var en = state.editing && findEntry(state.editing.id), i = en && infoOf(en);
-    var k = i ? editKcal(en, i, parseAmount(input.value, i.kind === 'recipe')) : null;
+    var v = i ? parseAmount(input.value, i.kind === 'recipe') : NaN;
+    var k = i ? editKcal(en, i, v) : null;
     var out = H.$('#jr-edit-kcal');
     if (out) out.textContent = k == null ? '–' : '≈ ' + kcalText(k);
+    // English says "1 serving" / "2 servings": keep the unit beside the field in step with the amount
+    var u = input.parentNode && H.$('.input-unit__u', input.parentNode), w = i && unitWord(editSpec(en, i), v);
+    if (u && w && u.textContent !== w) u.textContent = w;
   }
   function cancelEdit() {
     var id = state.editing && state.editing.id;
@@ -533,8 +576,8 @@
       input.setAttribute('aria-invalid', 'true');
       input.setAttribute('aria-describedby', 'jr-edit-err jr-edit-kcal');
       err.textContent = s.recipe
-        ? 'Isi jumlah porsi antara 0,5 dan ' + H.fmt(s.max) + '.'
-        : 'Isi angka antara 1 dan ' + H.fmt(s.max) + ' ' + s.unit + '.';
+        ? H.t('Isi jumlah porsi antara {min} dan {max}.', { min: H.fmt(s.min, 1), max: H.fmt(s.max) })
+        : H.t('Isi angka antara 1 dan {max} {unit}.', { max: H.fmt(s.max), unit: unitWord(s, s.max) });
       err.hidden = false;
       input.focus();
       return;
@@ -554,14 +597,15 @@
     }
     if (!updated) { render(); return; }
     var after = infoOf(updated);
-    H.ui.toast('Tersimpan: ' + i.name + ', ' + (after ? after.amount : '') + '.');
+    H.ui.toast(H.t('Tersimpan: {name}, {amount}.', { name: i.name, amount: after ? after.amount : '' }));
   }
 
   function removeEntry(id) {
     var k = state.day, list = entriesOf(k), e = null;
     for (var x = 0; x < list.length; x++) if (list[x].id === id) e = list[x];
     if (!e) return;
-    var i = infoOf(e), name = i ? i.name : 'Item tidak ditemukan';
+    // an entry whose food is gone has a context of its own in English ("Missing item deleted.")
+    var i = infoOf(e), name = i ? i.name : H.t('Item tidak ditemukan'), ctx = i ? null : 'missing';
     var same = list.filter(function (y) { return mealOf(y) === mealOf(e); }), j = same.indexOf(e);
     var neighbour = same[j + 1] || same[j - 1];
     var after = list.length === 1 ? 'empty' : neighbour ? 'del-' + neighbour.id : 'add-' + mealOf(e);
@@ -575,14 +619,14 @@
       return;
     }
     if (!res) { state.focusAfter = null; render(); return; }
-    H.ui.toast(name + ' dihapus.', {
+    H.ui.toast(H.t('{name} dihapus.', { name: name }, ctx), {
       actions: [{
-        label: 'Batalkan',
+        label: H.t('Batalkan'),
         onClick: function () {
           // back on the restored entry; if the browser refused the save, where the delete left focus;
           // the day's heading when another day is on screen
           state.focusAfter = state.day === k ? ['edit-' + res.entry.id, 'del-' + res.entry.id, after] : 'title';
-          if (H.journal.restore(k, res.entry, res.index)) H.ui.toast(name + ' dikembalikan.');
+          if (H.journal.restore(k, res.entry, res.index)) H.ui.toast(H.t('{name} dikembalikan.', { name: name }, ctx));
           else H.ui.toast(H.STORE_FAIL, { timeout: 7000 });
         }
       }]
@@ -591,53 +635,56 @@
 
   function summaryText() {
     var k = state.day, list = entriesOf(k), totals = totalsOf(list), tg = target(), left = tg.kcal - totals.kcal;
-    var lines = ['Jurnal makan, ' + DF.longY.format(parse(k)),
-      'Total ' + kcalText(totals.kcal) + ' dari ' + (tg.personal ? 'target ' : 'acuan ') + kcalText(tg.kcal) + ' (' + (left >= 0 ? 'sisa ' : 'lebih ') + kcalText(Math.abs(left)) + ')',
-      MACROS.map(function (m) { return m.label + ' ' + H.fmtG(totals[m.k] || 0) + ' g'; }).join(' · ')];
+    var lines = [H.t('Jurnal makan, {date}', { date: DF.longY.format(parse(k)) }),
+      H.t(tg.personal
+        ? (left >= 0 ? 'Total {total} dari target {target} (sisa {left})' : 'Total {total} dari target {target} (lebih {left})')
+        : (left >= 0 ? 'Total {total} dari acuan {target} (sisa {left})' : 'Total {total} dari acuan {target} (lebih {left})'),
+      { total: kcalText(totals.kcal), target: kcalText(tg.kcal), left: kcalText(Math.abs(left)) }),
+      MACROS.map(function (m) { return H.t(m.label) + ' ' + H.fmtG(totals[m.k] || 0) + ' g'; }).join(' · ')];
     H.MEALS.forEach(function (m) {
       var items = list.filter(function (e) { return mealOf(e) === m.id; });
       if (!items.length) return;
       lines.push('', m.label + ' (' + kcalText(totalsOf(items).kcal) + ')');
       items.forEach(function (e) {
         var i = infoOf(e);
-        lines.push(i ? '- ' + i.name + ', ' + i.amount + ': ' + kcalText(i.nutrients.kcal) : '- Item tidak ditemukan');
+        lines.push(i ? '- ' + i.name + ', ' + i.amount + ': ' + kcalText(i.nutrients.kcal) : '- ' + H.t('Item tidak ditemukan'));
       });
     });
-    lines.push('', 'Angka gizi adalah perkiraan. Dicatat di Hi!Cal.');
+    lines.push('', H.t('Angka gizi adalah perkiraan. Dicatat di Hi!Cal.'));
     return lines.join('\n');
   }
   function copySummary() {
     var p;
     try { p = H.copy(summaryText()); } catch (e) { p = Promise.reject(e); }
     Promise.resolve(p).then(function () {
-      H.ui.toast('Ringkasan disalin. Tinggal tempel di catatan atau chat.');
+      H.ui.toast(H.t('Ringkasan disalin. Tinggal tempel di catatan atau chat.'));
     }, function () {
-      H.ui.toast('Ringkasan belum tersalin. Izinkan akses papan klip di peramban, lalu coba lagi.', { timeout: 7000 });
+      H.ui.toast(H.t('Ringkasan belum tersalin. Izinkan akses papan klip di peramban, lalu coba lagi.'), { timeout: 7000 });
     });
   }
 
   function copyToToday() {
     var t = today(), from = state.day, src = entriesOf(from).filter(function (e) { return !!infoOf(e); });
     if (from === t) return;
-    if (!src.length) { H.ui.toast('Tidak ada catatan yang bisa disalin: datanya sudah tidak ada di Hi!Cal.'); return; }
+    if (!src.length) { H.ui.toast(H.t('Tidak ada catatan yang bisa disalin: datanya sudah tidak ada di Hi!Cal.')); return; }
     var now = Date.now(), ids = {};
     var copies = src.map(function (e) { var c = Object.assign({}, e, { id: H.uid(), at: now }); ids[c.id] = true; return c; });
     if (!H.journal.setDay(t, entriesOf(t).concat(copies))) { H.ui.toast(H.STORE_FAIL, { timeout: 7000 }); return; }
-    H.ui.toast(copies.length + ' catatan disalin ke hari ini.', {
+    H.ui.toast(H.t('{n} catatan disalin ke hari ini.', { n: countText(copies.length) }), {
       // "Batalkan" first, as on every undo toast; the second action has the day nav's own label
       actions: [
         {
-          label: 'Batalkan',
+          label: H.t('Batalkan'),
           onClick: function () {
             // back on "Salin ke hari ini" (the button the toast remembers has been re-rendered by now);
             // the day's heading if that button is gone (another day on screen)
             state.focusAfter = state.day === from ? ['act-today', 'title'] : 'title';
             // take out only the copies: anything added to today since then stays
-            if (H.journal.setDay(t, entriesOf(t).filter(function (e) { return !ids[e.id]; }))) H.ui.toast('Salinan dibatalkan.');
+            if (H.journal.setDay(t, entriesOf(t).filter(function (e) { return !ids[e.id]; }))) H.ui.toast(H.t('Salinan dibatalkan.'));
             else H.ui.toast(H.STORE_FAIL, { timeout: 7000 });
           }
         },
-        { label: 'Ke hari ini', onClick: function () { go(t, { focus: 'title' }); } }
+        { label: H.t('Ke hari ini'), onClick: function () { go(t, { focus: 'title' }); } }
       ]
     });
   }
@@ -647,10 +694,10 @@
     var k = state.day, td = isToday(k), list = entriesOf(k);
     if (!list.length) return;
     openConfirm({
-      eyebrow: td ? 'Kosongkan hari ini' : 'Kosongkan hari itu',
-      title: 'Kosongkan semua catatan ' + (td ? 'hari ini' : 'hari ' + dateText(k)) + '?',
-      body: '<p><strong>' + list.length + ' catatan</strong> (' + kcalText(totalsOf(list).kcal) + ') akan dihapus dari jurnal.</p>',
-      ok: 'Kosongkan',
+      eyebrow: td ? H.t('Kosongkan hari ini') : H.t('Kosongkan hari itu'),
+      title: td ? H.t('Kosongkan semua catatan hari ini?') : H.t('Kosongkan semua catatan hari {date}?', { date: dateText(k) }),
+      body: '<p>' + H.t('<strong>{n} catatan</strong> ({kcal}) akan dihapus dari jurnal.', { n: countText(list.length), kcal: kcalText(totalsOf(list).kcal) }) + '</p>',
+      ok: H.t('Kosongkan'),
       danger: true,
       onOk: function () { clearDay(k); },
       onCancel: function () { focusFk('act-clear'); }
@@ -668,14 +715,14 @@
       H.ui.toast(H.STORE_FAIL, { timeout: 7000 });
       return;
     }
-    H.ui.toast((td ? 'Jurnal hari ini' : 'Jurnal ' + dateText(k)) + ' dikosongkan.', {
+    H.ui.toast(td ? H.t('Jurnal hari ini dikosongkan.') : H.t('Jurnal {date} dikosongkan.', { date: dateText(k) }), {
       actions: [{
-        label: 'Batalkan',
+        label: H.t('Batalkan'),
         onClick: function () {
           // back on "Kosongkan"; if the browser refused the save the day is still empty: its heading
           state.focusAfter = state.day === k ? ['act-clear', 'empty'] : 'title';
           // put the cleared entries back in front of anything added to that day since
-          if (H.journal.setDay(k, (Array.isArray(old) ? old : []).concat(entriesOf(k)))) H.ui.toast('Catatan dikembalikan.');
+          if (H.journal.setDay(k, (Array.isArray(old) ? old : []).concat(entriesOf(k)))) H.ui.toast(H.t('Catatan dikembalikan.'));
           else H.ui.toast(H.STORE_FAIL, { timeout: 7000 });
         }
       }]
@@ -719,7 +766,7 @@
       profile: safeProfile(),
       journal: allDays()
     };
-    var name = 'hical-jurnal-' + today() + '.json';
+    var name = H.t('hical-jurnal-{date}.json', { date: today() });
     try {
       var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       var url = URL.createObjectURL(blob);
@@ -732,9 +779,9 @@
       document.body.removeChild(a);
       setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
       var s = stats(data.journal);
-      H.ui.toast('Data diunduh: ' + name + ' (' + s.days + ' hari, ' + s.entries + ' catatan).');
+      H.ui.toast(H.t('Data diunduh: {file} ({days}, {entries}).', { file: name, days: daysText(s.days), entries: entriesText(s.entries) }));
     } catch (e) {
-      H.ui.toast('Data belum bisa diunduh di peramban ini. Coba buka Hi!Cal di Chrome, Firefox, atau Safari terbaru.', { timeout: 7000 });
+      H.ui.toast(H.t('Data belum bisa diunduh di peramban ini. Coba buka Hi!Cal di Chrome, Firefox, atau Safari terbaru.'), { timeout: 7000 });
     }
   }
 
@@ -779,7 +826,7 @@
     return out;
   }
   function parseBackup(text) {
-    var bad = 'File ini bukan cadangan Hi!Cal. Pilih file .json dari tombol “Unduh data (JSON)”.';
+    var bad = H.t('File ini bukan cadangan Hi!Cal. Pilih file .json dari tombol “Unduh data (JSON)”.');
     var d;
     try { d = JSON.parse(text); } catch (e) { return { error: bad }; }
     if (!isObj(d) || !isObj(d.journal)) return { error: bad };
@@ -798,35 +845,36 @@
       if (clean.length) { journal[k] = clean; days++; entries += clean.length; }
     });
     var profile = cleanProfile(d.profile);
-    if (!entries && !profile) return { error: 'File ini tidak berisi catatan jurnal yang bisa dibaca. Pilih file cadangan lain.' };
+    if (!entries && !profile) return { error: H.t('File ini tidak berisi catatan jurnal yang bisa dibaca. Pilih file cadangan lain.') };
     return { journal: journal, profile: profile, badProfile: !profile && d.profile != null, days: days, entries: entries, skipped: skipped };
   }
   function onFile() {
     var f = els.file.files && els.file.files[0];
     if (!f) return;
     els.file.value = '';
-    if (f.size > MAX_FILE) { H.ui.toast('File terlalu besar (maksimal 5 MB). Pilih file cadangan dari “Unduh data (JSON)”.', { timeout: 7000 }); return; }
+    if (f.size > MAX_FILE) { H.ui.toast(H.t('File terlalu besar (maksimal 5 MB). Pilih file cadangan dari “Unduh data (JSON)”.'), { timeout: 7000 }); return; }
     var r = new FileReader();
     r.onload = function () {
       var p = parseBackup(String(r.result || ''));
       if (p.error) { H.ui.toast(p.error, { timeout: 7000 }); els.importBtn.focus(); return; }
       confirmImport(p);
     };
-    r.onerror = function () { H.ui.toast('File tidak bisa dibaca. Coba pilih ulang filenya.', { timeout: 7000 }); };
+    r.onerror = function () { H.ui.toast(H.t('File tidak bisa dibaca. Coba pilih ulang filenya.'), { timeout: 7000 }); };
     r.readAsText(f);
   }
   function confirmImport(p) {
     var cur = stats(allDays());
     openConfirm({
-      eyebrow: 'Pulihkan dari file',
-      title: 'Ganti data di peramban ini?',
-      body: '<p>Isi file: <strong>' + p.days + ' hari, ' + p.entries + ' catatan</strong>' + (p.profile ? ', plus profil dan target' : '') + '.</p>' +
-        '<p class="muted">Sekarang di peramban ini ada ' + cur.days + ' hari, ' + cur.entries + ' catatan. Semua catatan jurnal akan diganti dengan isi file.' +
-        (p.profile ? ' Profil dan targetmu juga ikut diganti.'
-          : p.badProfile ? ' Profil dan targetmu tidak berubah karena profil di file ini tidak bisa dibaca.'
-          : ' Profil dan targetmu tidak berubah karena file ini tidak menyimpannya.') + '</p>' +
-        (p.skipped ? '<p class="note">' + icon('info') + '<span>' + p.skipped + ' catatan di file tidak bisa dibaca dan akan dilewati.</span></p>' : ''),
-      ok: 'Ganti dengan isi file',
+      eyebrow: H.t('Pulihkan dari file'),
+      title: H.t('Ganti data di peramban ini?'),
+      body: '<p>' + H.t(p.profile ? 'Isi file: <strong>{days}, {entries}</strong>, plus profil dan target.' : 'Isi file: <strong>{days}, {entries}</strong>.',
+        { days: daysText(p.days), entries: entriesText(p.entries) }) + '</p>' +
+        '<p class="muted">' + H.t('Sekarang di peramban ini ada {days}, {entries}. Semua catatan jurnal akan diganti dengan isi file.', { days: daysText(cur.days), entries: entriesText(cur.entries) }) + ' ' +
+        (p.profile ? H.t('Profil dan targetmu juga ikut diganti.')
+          : p.badProfile ? H.t('Profil dan targetmu tidak berubah karena profil di file ini tidak bisa dibaca.')
+          : H.t('Profil dan targetmu tidak berubah karena file ini tidak menyimpannya.')) + '</p>' +
+        (p.skipped ? '<p class="note">' + icon('info') + '<span>' + H.t('{n} catatan di file tidak bisa dibaca dan akan dilewati.', { n: countText(p.skipped) }) + '</span></p>' : ''),
+      ok: H.t('Ganti dengan isi file'),
       onOk: function () { applyImport(p); },
       onCancel: function () { els.importBtn.focus(); }
     });
@@ -845,9 +893,9 @@
     state.focusAfter = 'title';
     H.emit('hical:journal');
     if (p.profile) H.emit('hical:profile');
-    H.ui.toast('Data dipulihkan: ' + p.days + ' hari, ' + p.entries + ' catatan.', {
+    H.ui.toast(H.t('Data dipulihkan: {days}, {entries}.', { days: daysText(p.days), entries: entriesText(p.entries) }), {
       actions: [{
-        label: 'Batalkan',
+        label: H.t('Batalkan'),
         onClick: function () {
           var back = H.store.set('journal', prev.journal);
           if (back && p.profile) {
@@ -855,7 +903,7 @@
           }
           H.emit('hical:journal');
           if (p.profile) H.emit('hical:profile');
-          if (back) H.ui.toast('Data sebelumnya dikembalikan.');
+          if (back) H.ui.toast(H.t('Data sebelumnya dikembalikan.'));
           else H.ui.toast(H.STORE_FAIL, { timeout: 7000 });
         }
       }]
@@ -867,14 +915,17 @@
   /* ------------------------------------------------------------------ */
   function recipeOption(r, q) {
     var ps = r.perServing || {};
-    return '<span><span class="listbox__name">' + H.highlight(r.title, q) + '</span> <span class="badge badge--kunyit jr-tag">Resep</span><br>' +
-      '<span class="listbox__meta">Masak sendiri · 1 porsi' + (ps.grams ? ' (' + H.fmt(ps.grams) + ' g)' : '') + '</span></span>' +
-      '<span class="listbox__kcal"><b>' + H.fmt(ps.kcal) + '</b>kkal/porsi</span>';
+    // English: the Indonesian title too when it differs, as core's food rows do ("Nasi goreng kampung · …")
+    var orig = H.lang === 'en' && r.titleId && H.norm(r.titleId) !== H.norm(r.title) && H.norm(r.title).indexOf(H.norm(r.titleId)) < 0
+      ? '<span lang="id">' + H.highlight(r.titleId, q) + '</span> · ' : '';
+    return '<span><span class="listbox__name"' + H.i18n.idLangAttr(r.title, r.titleId) + '>' + H.highlight(r.title, q) + '</span> <span class="badge badge--kunyit jr-tag">' + H.t('Resep', null, 'badge') + '</span><br>' +
+      '<span class="listbox__meta">' + orig + H.t('Masak sendiri') + ' · ' + H.t('{n} porsi', { n: 1 }) + (ps.grams ? ' (' + H.fmt(ps.grams) + ' g)' : '') + '</span></span>' +
+      '<span class="listbox__kcal"><b>' + H.fmt(ps.kcal) + '</b>' + H.t('kkal/porsi') + '</span>';
   }
 
   function initSearch() {
     H.ui.combobox(els.q, {
-      label: 'Saran makanan dan resep',
+      label: H.t('Saran makanan dan resep'),
       search: function (q) {
         var foods = H.searchFoods(q, { limit: 7 }).map(function (r) { return { type: 'food', item: r.item, score: r.score }; });
         var recipes = H.searchRecipes(q, { limit: 3 })
@@ -883,7 +934,7 @@
         return foods.concat(recipes).sort(function (a, b) { return b.score - a.score; }).slice(0, 8);
       },
       render: function (it, q) { return it.type === 'recipe' ? recipeOption(it.item, q) : H.ui.foodOption(it.item, q); },
-      empty: function (q) { return 'Belum ada “' + H.esc(q) + '” di database. Coba nama lain, misalnya “ayam” atau “nasi”.'; },
+      empty: function (q) { return H.t('Belum ada “{q}” di database. Coba nama lain, misalnya “ayam” atau “nasi”.', { q: H.esc(q) }); },
       onPick: pickResult,
       onSubmit: function (q, items) { if (q.trim() && items && items.length) pickResult(items[0]); }
     });

@@ -3,11 +3,29 @@
   'use strict';
   var H = window.HiCal;
 
+  /* Every message is one H.t key (the exact Indonesian, see core.js) with {min}/{max}/{ex} filled in;
+     English lives in assets/js/i18n/en-kalkulator.js. `ex` is formatted with H.fmt: "55,5" / "55.5". */
   var FIELDS = {
-    age: { min: 18, max: 100, unit: 'tahun', label: 'Usia', yours: 'usiamu', example: '28' },
-    height: { min: 120, max: 230, unit: 'cm', label: 'Tinggi badan', yours: 'tinggi badanmu', example: '160' },
-    weight: { min: 30, max: 300, unit: 'kg', label: 'Berat badan', yours: 'berat badanmu', example: '55,5' }
+    age: {
+      min: 18, max: 100, ex: 28,
+      empty: 'Isi usiamu, antara {min} dan {max} tahun.',
+      nan: 'Tulis usia dengan angka saja, misalnya {ex}.',
+      range: 'Usia harus antara {min} dan {max} tahun.'
+    },
+    height: {
+      min: 120, max: 230, ex: 160,
+      empty: 'Isi tinggi badanmu, antara {min} dan {max} cm.',
+      nan: 'Tulis tinggi badan dengan angka saja, misalnya {ex}.',
+      range: 'Tinggi badan harus antara {min} dan {max} cm.'
+    },
+    weight: {
+      min: 30, max: 300, ex: 55.5,
+      empty: 'Isi berat badanmu, antara {min} dan {max} kg.',
+      nan: 'Tulis berat badan dengan angka saja, misalnya {ex}.',
+      range: 'Berat badan harus antara {min} dan {max} kg.'
+    }
   };
+  /* field names inside sentences (hints, announcements): H.t at use */
   var NAMES = { sex: 'jenis kelamin', age: 'usia', height: 'tinggi badan', weight: 'berat badan' };
   var ORDER = ['sex', 'age', 'height', 'weight'];
   var DEFAULTS = { activity: 'ringan', goal: 'jaga' };
@@ -16,13 +34,14 @@
   /* note under "Cara kami menghitung": specific to the formula, so it does not repeat the footer disclaimer */
   var CALC_NOTE = 'Rumus ini dibuat untuk orang dewasa sehat. Saat hamil, menyusui, sakit, atau menjalani pengobatan, kebutuhan energimu bisa jauh berbeda, jadi minta angka yang pas ke dokter atau ahli gizi.';
 
-  /* used only when data-ref.js is missing or broken */
+  /* used only when data-ref.js is missing or broken (labels go through H.t in loadLists) */
   var FALLBACK_ACTIVITY = [
     { id: 'sedentari', label: 'Jarang bergerak', description: 'Kebanyakan duduk dan hampir tidak pernah olahraga.', factor: 1.2 },
     { id: 'ringan', label: 'Sedikit aktif', description: 'Olahraga ringan 1–3 hari per minggu.', factor: 1.375 },
     { id: 'sedang', label: 'Cukup aktif', description: 'Olahraga intensitas sedang 3–5 hari per minggu.', factor: 1.55 }
   ];
   var FALLBACK_PRESETS = [{ id: 'seimbang', label: 'Seimbang', carbs: 55, protein: 15, fat: 30, note: '' }];
+  /* labels are H.t keys (en-core: Carbs, Protein, Fat) */
   var MACROS = [
     { key: 'carbs', label: 'Karbohidrat' },
     { key: 'protein', label: 'Protein' },
@@ -44,9 +63,13 @@
   }
   function joinList(a) {
     if (a.length < 2) return a[0] || '';
-    if (a.length === 2) return a[0] + ' dan ' + a[1];
-    return a.slice(0, -1).join(', ') + ', dan ' + a[a.length - 1];
+    if (a.length === 2) return H.t('{a} dan {b}', { a: a[0], b: a[1] });
+    return H.t('{list}, dan {last}', { list: a.slice(0, -1).join(', '), last: a[a.length - 1] });
   }
+  /** "1.249 kkal" / "1,249 kcal" */
+  function kcalText(n) { return H.fmt(n) + ' ' + H.t('kkal'); }
+  /** a dish name still in Indonesian inside an English page: lang="id" (screen readers, contract item 7) */
+  function isIdName(f) { return H.lang === 'en' && !!f && f.name === f.nameId; }
   function signed(n) {
     n = Math.round(n);
     if (n > 0) return '+' + H.fmt(n);
@@ -54,14 +77,15 @@
     return '0';
   }
   var nf1 = null;
-  /** always one decimal, Indonesian style: 23 → "23,0" */
+  /** always one decimal, in the page's locale: 23 → "23,0" / "23.0" */
   function fmt1(n) {
     try {
-      nf1 = nf1 || new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      nf1 = nf1 || new Intl.NumberFormat(H.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
       return nf1.format(n);
     } catch (e) { return H.fmt(n, 1); }
   }
-  function numStr(v) { return String(v).replace('.', ','); }
+  /** a stored number back into the field: "55,5" in Indonesian, "55.5" in English (no grouping) */
+  function numStr(v) { return H.lang === 'en' ? String(v) : String(v).replace('.', ','); }
   function setText(el, t) { if (el && el.textContent !== t) el.textContent = t; }
   function radioVal(name) {
     var el = form.querySelector('input[name="' + name + '"]:checked');
@@ -75,23 +99,31 @@
     return (h && h.offsetHeight) || 68;
   }
   function floorFor(sex) { return ((H.REF.floor || {})[sex === 'm' ? 'male' : 'female']) || 0; }
-  function akgKcalText() { return H.fmt((H.REF.akg || {}).kcal) + ' kkal'; }
+  function akgKcalText() { return kcalText((H.REF.akg || {}).kcal); }
   /** core only uses a target inside H.TARGET_KCAL; anything else is never saved or shown as "in use" */
   function outOfRangeText(kcal) {
-    return 'Target ' + H.fmt(kcal) + ' kkal di luar rentang ' + H.fmt(H.TARGET_KCAL.min) + '–' + H.fmt(H.TARGET_KCAL.max) +
-      ' kkal, jadi tidak bisa disimpan sebagai target label gizi. Tanyakan angka yang pas ke dokter atau ahli gizi.';
+    return H.t('Target {kcal} kkal di luar rentang {min}–{max} kkal, jadi tidak bisa disimpan sebagai target label gizi. Tanyakan angka yang pas ke dokter atau ahli gizi.',
+      { kcal: H.fmt(kcal), min: H.fmt(H.TARGET_KCAL.min), max: H.fmt(H.TARGET_KCAL.max) });
   }
 
   /* ------------------------------------------------------------------ */
   /* reference lists (defensive against missing / malformed data)        */
   /* ------------------------------------------------------------------ */
   function loadLists() {
+    // data-ref.js / core lists arrive already in the page language (core overlays); the fallbacks are translated here
+    function tr(list) {
+      return list.map(function (x) {
+        var o = Object.assign({}, x);
+        ['label', 'description', 'note'].forEach(function (k) { if (o[k]) o[k] = H.t(o[k]); });
+        return o;
+      });
+    }
     ACT = (H.REF.activityFactors || []).filter(function (a) { return a && a.id && a.label && isNum(a.factor) && a.factor > 0; });
-    if (!ACT.length) ACT = FALLBACK_ACTIVITY;
+    if (!ACT.length) ACT = tr(FALLBACK_ACTIVITY);
     GOALS = (H.GOALS || []).filter(function (g) { return g && g.id && isNum(g.delta); });
-    if (!GOALS.length) GOALS = [{ id: 'jaga', label: 'Jaga berat', delta: 0, note: '' }];
+    if (!GOALS.length) GOALS = tr([{ id: 'jaga', label: 'Jaga berat', delta: 0, note: '' }]);
     PRESETS = (H.REF.macroPresets || []).filter(function (m) { return m && m.id && isNum(m.carbs) && isNum(m.protein) && isNum(m.fat); });
-    if (!PRESETS.length) PRESETS = FALLBACK_PRESETS;
+    if (!PRESETS.length) PRESETS = tr(FALLBACK_PRESETS);
     BMI = (H.REF.bmi || []).filter(function (c) { return c && c.label; }).slice().sort(function (a, b) {
       return (a.min == null ? -1 : a.min) - (b.min == null ? -1 : b.min);
     });
@@ -140,16 +172,17 @@
   function check(k, raw) {
     var F = FIELDS[k];
     var s = String(raw == null ? '' : raw).replace(/\s+/g, '');
-    if (!s) return { empty: true, error: 'Isi ' + F.yours + ', antara ' + F.min + ' dan ' + F.max + ' ' + F.unit + '.' };
-    // core's parser in decimals mode: no field here reaches 1.000, so a dot is a decimal point like a comma (55.5 = 55,5).
-    // "60," while typing counts as 60
+    var vars = { min: F.min, max: F.max, ex: H.fmt(F.ex, 1) };
+    if (!s) return { empty: true, error: H.t(F.empty, vars) };
+    // core's parser in decimals mode: no field here reaches 1.000, so a dot is a decimal point like a comma
+    // (55.5 = 55,5 in both languages). "60," while typing counts as 60
     var v = H.parseAmount(s.replace(/^(\d+)[.,]$/, '$1'), true);
-    if (!isNum(v)) return { error: 'Tulis ' + F.label.toLowerCase() + ' dengan angka saja, misalnya ' + F.example + '.' };
+    if (!isNum(v)) return { error: H.t(F.nan, vars) };
     if (k === 'age' && v < F.min) {
-      return { error: 'Kalkulator ini untuk orang dewasa (18 tahun ke atas). Untuk anak dan remaja, tanyakan kebutuhan gizinya ke tenaga kesehatan, misalnya di puskesmas.' };
+      return { error: H.t('Kalkulator ini untuk orang dewasa (18 tahun ke atas). Untuk anak dan remaja, tanyakan kebutuhan gizinya ke tenaga kesehatan, misalnya di puskesmas.') };
     }
-    if (k === 'height' && v >= 0.5 && v < 3) return { error: 'Tulis tinggi badan dalam sentimeter, misalnya 160 (bukan 1,60).' };
-    if (v < F.min || v > F.max) return { error: F.label + ' harus antara ' + F.min + ' dan ' + F.max + ' ' + F.unit + '.' };
+    if (k === 'height' && v >= 0.5 && v < 3) return { error: H.t('Tulis tinggi badan dalam sentimeter, misalnya 160 (bukan 1,60).') };
+    if (v < F.min || v > F.max) return { error: H.t(F.range, vars) };
     return { value: v };
   }
 
@@ -158,7 +191,7 @@
     s.sex = radioVal('sex');
     if (s.sex !== 'f' && s.sex !== 'm') {
       s.sex = null;
-      s.errors.sex = 'Pilih jenis kelamin. Rumus energi istirahat berbeda untuk perempuan dan laki-laki.';
+      s.errors.sex = H.t('Pilih jenis kelamin. Rumus energi istirahat berbeda untuk perempuan dan laki-laki.');
       s.empty.sex = true;
     }
     Object.keys(FIELDS).forEach(function (k) {
@@ -223,11 +256,11 @@
 
   function hintText(s) {
     var missing = [], wrong = [];
-    ORDER.forEach(function (k) { if (s.errors[k]) (s.empty[k] ? missing : wrong).push(NAMES[k]); });
-    if (missing.length && wrong.length) return 'Isi ' + joinList(missing) + ', lalu periksa ' + joinList(wrong) + '.';
-    if (missing.length) return 'Isi ' + joinList(missing) + ' untuk melihat targetmu.';
-    if (wrong.length) return 'Periksa ' + joinList(wrong) + ' untuk melihat targetmu.';
-    return 'Targetmu belum bisa dihitung. Periksa lagi isian di formulir.';
+    ORDER.forEach(function (k) { if (s.errors[k]) (s.empty[k] ? missing : wrong).push(H.t(NAMES[k])); });
+    if (missing.length && wrong.length) return H.t('Isi {missing}, lalu periksa {wrong}.', { missing: joinList(missing), wrong: joinList(wrong) });
+    if (missing.length) return H.t('Isi {missing} untuk melihat targetmu.', { missing: joinList(missing) });
+    if (wrong.length) return H.t('Periksa {wrong} untuk melihat targetmu.', { wrong: joinList(wrong) });
+    return H.t('Targetmu belum bisa dihitung. Periksa lagi isian di formulir.');
   }
 
   /* ------------------------------------------------------------------ */
@@ -243,8 +276,8 @@
     R.hint.hidden = !!p;
     setText(R.hint, p ? '' : hintText(s));
 
-    setText(R.bmr, p ? H.fmt(p.bmr) + ' kkal' : '–');
-    setText(R.tdee, p ? H.fmt(p.tdee) + ' kkal' : '–');
+    setText(R.bmr, p ? kcalText(p.bmr) : '–');
+    setText(R.tdee, p ? kcalText(p.tdee) : '–');
     setText(R.tdeeSub, 'BMR × ' + H.fmt(s.activity.factor, 3) + ' (' + s.activity.label.toLowerCase() + ')');
 
     var adj = '–', adjSub = s.goal.label;
@@ -254,15 +287,15 @@
         var fl = floorFor(s.sex);
         if (p.tdee <= fl) {
           delta = 0;
-          adjSub = s.goal.label + ', tidak dikurangi karena kebutuhanmu sudah di bawah ' + H.fmt(fl) + ' kkal';
+          adjSub = H.t('{goal}, tidak dikurangi karena kebutuhanmu sudah di bawah {kcal} kkal', { goal: s.goal.label, kcal: H.fmt(fl) });
         } else {
           delta = p.target.kcal - shownTdee;
-          adjSub = s.goal.label + ', dibatasi agar tidak di bawah ' + H.fmt(fl) + ' kkal';
+          adjSub = H.t('{goal}, dibatasi agar tidak di bawah {kcal} kkal', { goal: s.goal.label, kcal: H.fmt(fl) });
         }
       }
-      adj = signed(delta) + ' kkal';
+      adj = signed(delta) + ' ' + H.t('kkal');
       // the chain on screen must add up: say so when the target was rounded to 10 kkal
-      if (shownTdee + Math.round(delta) !== p.target.kcal) adjSub += ', hasil dibulatkan ke 10 kkal';
+      if (shownTdee + Math.round(delta) !== p.target.kcal) adjSub = H.t('{text}, hasil dibulatkan ke 10 kkal', { text: adjSub });
     }
     setText(R.adj, adj);
     setText(R.adjSub, adjSub);
@@ -270,7 +303,7 @@
     var showFloor = !!(p && p.floorApplied);
     R.floor.hidden = !showFloor;
     if (showFloor) {
-      var note = (H.REF.floor && H.REF.floor.note) || 'Target tidak kami turunkan di bawah batas minimum harian.';
+      var note = (H.REF.floor && H.REF.floor.note) || H.t('Target tidak kami turunkan di bawah batas minimum harian.');
       R.floor.innerHTML = H.ui.icon('info') + '<span>' + H.esc(note) + '</span>';
     }
   }
@@ -281,8 +314,8 @@
       return '<span class="macrobar__seg macrobar__seg--' + m.key + '" style="width:' + (Number(pr[m.key]) || 0) + '%"></span>';
     }).join('');
     R.macros.innerHTML = MACROS.map(function (m) {
-      return '<li><i class="dot--' + m.key + '" aria-hidden="true"></i><span class="kalk-macros__name">' + m.label +
-        '</span><span class="kalk-macros__pct">' + H.fmt(pr[m.key]) + '% energi</span><b>' + (p ? H.fmt(p.target[m.key]) + ' g' : '–') + '</b></li>';
+      return '<li><i class="dot--' + m.key + '" aria-hidden="true"></i><span class="kalk-macros__name">' + H.t(m.label) +
+        '</span><span class="kalk-macros__pct">' + H.t('{pct}% energi', { pct: H.fmt(pr[m.key]) }) + '</span><b>' + (p ? H.fmt(p.target[m.key]) + ' g' : '–') + '</b></li>';
     }).join('');
     setText(R.presetName, pr.label || '');
     var t = p ? p.target : H.REF.akg || {};
@@ -290,7 +323,8 @@
     setText(R.sugar, isNum(t.sugar) ? H.fmt(t.sugar) + ' g' : '–');
     setText(R.sodium, isNum(t.sodium) ? H.fmt(t.sodium) + ' mg' : '–');
 
-    var noteHTML = '<b>' + H.fmt(pr.carbs) + '% karbohidrat · ' + H.fmt(pr.protein) + '% protein · ' + H.fmt(pr.fat) + '% lemak.</b> ' + H.esc(s.preset.note || '');
+    var noteHTML = '<b>' + H.t('{carbs}% karbohidrat · {protein}% protein · {fat}% lemak.', { carbs: H.fmt(pr.carbs), protein: H.fmt(pr.protein), fat: H.fmt(pr.fat) }) +
+      '</b> ' + H.esc(s.preset.note || '');
     if (lastNote !== noteHTML) { R.presetNote.innerHTML = noteHTML; lastNote = noteHTML; }
   }
 
@@ -301,12 +335,18 @@
     return '';
   }
 
+  /** English: "Underweight" / "Overweight" may break as "Under-weight" in a very narrow scale column (soft hyphen, invisible otherwise) */
+  function scaleLabelHTML(label) {
+    var h = H.esc(label);
+    return H.lang === 'en' ? h.replace(/\b(under|over)(weight)\b/gi, '$1&shy;$2') : h;
+  }
+
   function renderBmi(s) {
     var has = isNum(s.bmi) && s.bmi > 0;
     var cat = has ? s.bmiCat : null;
     setText(R.bmi, has ? fmt1(s.bmi) : '');
     R.bmi.hidden = !has;
-    setText(R.bmiCat, has ? (cat ? cat.label : '') : 'Isi tinggi dan berat badan');
+    setText(R.bmiCat, has ? (cat ? cat.label : '') : H.t('Isi tinggi dan berat badan'));
     R.bmiCat.classList.toggle('is-empty', !has);
 
     if (!BMI.length) { R.scale.hidden = true; return; }
@@ -323,18 +363,19 @@
     }
     R.scale.style.setProperty('--n', n);
     R.scale.setAttribute('role', 'img');
-    R.scale.setAttribute('aria-label', 'Skala IMT: ' + BMI.map(function (c) { return c.label + ' ' + rangeText(c); }).join(', ') +
-      (has ? '. IMT kamu ' + fmt1(s.bmi) + (cat ? ', kategori ' + cat.label : '') + '.' : '.'));
+    var yours = !has ? '' : cat ? H.t('IMT kamu {bmi}, kategori {cat}.', { bmi: fmt1(s.bmi), cat: cat.label }) : H.t('IMT kamu {bmi}.', { bmi: fmt1(s.bmi) });
+    R.scale.setAttribute('aria-label', H.t('Skala IMT: {list}', { list: BMI.map(function (c) { return c.label + ' ' + rangeText(c); }).join(', ') }) +
+      (has ? '. ' + yours : '.'));
     R.scale.innerHTML = '<div class="kalk-scale__bar">' +
       BMI.map(function (c, i) { return '<span class="kalk-scale__seg' + (i === idx ? ' is-active' : '') + '"></span>'; }).join('') +
       (pos == null ? '' : '<span class="kalk-scale__marker" style="left:' + pos.toFixed(2) + '%"></span>') + '</div>' +
       '<ul class="kalk-scale__labels" role="list">' + BMI.map(function (c, i) {
-        return '<li' + (i === idx ? ' class="is-active"' : '') + '><b>' + H.esc(c.label) + '</b><span>' + H.esc(rangeText(c)) + '</span></li>';
+        return '<li' + (i === idx ? ' class="is-active"' : '') + '><b>' + scaleLabelHTML(c.label) + '</b><span>' + H.esc(rangeText(c)) + '</span></li>';
       }).join('') + '</ul>';
   }
 
   function fmtDate(ts) {
-    try { return new Date(ts).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/ /g, '\u00a0'); } catch (e) { return ''; }
+    try { return new Date(ts).toLocaleDateString(H.locale, { day: 'numeric', month: 'long', year: 'numeric' }).replace(/ /g, '\u00a0'); } catch (e) { return ''; }
   }
 
   function renderStatus(s) {
@@ -345,29 +386,31 @@
     var planOk = !!(s.plan && H.profile.validKcal(s.plan.target.kcal));
     var match = inUse && matchesSaved(s, p); // never "Tersimpan" for a stored target core ignores
     var storedKcal = p && p.target ? Number(p.target.kcal) : NaN;
-    var replace = s.plan ? ' Simpan untuk menggantinya dengan ' + H.fmt(s.plan.target.kcal) + ' kkal.' : '';
+    var replace = s.plan ? ' ' + H.t('Simpan untuk menggantinya dengan {kcal} kkal.', { kcal: H.fmt(s.plan.target.kcal) }) : '';
+    var resave = ' ' + H.t('Simpan ulang untuk memperbaikinya.');
 
     R.status.hidden = !s.plan && !p;
     R.status.className = 'badge kalk-status' + (match ? ' is-saved' : '');
-    R.status.innerHTML = match ? H.ui.icon('check') + 'Tersimpan' : 'Belum disimpan';
+    R.status.innerHTML = match ? H.ui.icon('check') + H.t('Tersimpan') : H.t('Belum disimpan');
 
     R.foot.hidden = !p;
     var info;
     if (match) {
       var when = isNum(p.savedAt) ? fmtDate(p.savedAt) : '';
-      info = 'Semua label gizi memakai target ini' + (when ? ' sejak ' + when : '') + '.';
+      info = when ? H.t('Semua label gizi memakai target ini sejak {date}.', { date: when }) : H.t('Semua label gizi memakai target ini.');
     } else if (s.plan && !planOk) {
-      info = outOfRangeText(s.plan.target.kcal) + ' Label gizi tetap memakai ' +
-        (inUse ? 'target tersimpan, ' + H.fmt(used.kcal) + ' kkal.' : 'acuan umum ' + akgKcalText() + '.');
+      info = outOfRangeText(s.plan.target.kcal) + ' ' + (inUse
+        ? H.t('Label gizi tetap memakai target tersimpan, {kcal} kkal.', { kcal: H.fmt(used.kcal) })
+        : H.t('Label gizi tetap memakai acuan umum {akg}.', { akg: akgKcalText() }));
     } else if (inUse) {
-      info = 'Target tersimpan saat ini ' + H.fmt(used.kcal) + ' kkal per hari.' + replace;
+      info = H.t('Target tersimpan saat ini {kcal} kkal per hari.', { kcal: H.fmt(used.kcal) }) + replace;
     } else if (p && isNum(storedKcal) && storedKcal > 0) {
-      info = 'Target yang kamu simpan (' + H.fmt(storedKcal) + ' kkal) di luar rentang ' + H.fmt(H.TARGET_KCAL.min) + '–' + H.fmt(H.TARGET_KCAL.max) +
-        ' kkal, jadi label gizi memakai acuan umum ' + akgKcalText() + '.' + (replace || ' Simpan ulang untuk memperbaikinya.');
+      info = H.t('Target yang kamu simpan ({kcal} kkal) di luar rentang {min}–{max} kkal, jadi label gizi memakai acuan umum {akg}.',
+        { kcal: H.fmt(storedKcal), min: H.fmt(H.TARGET_KCAL.min), max: H.fmt(H.TARGET_KCAL.max), akg: akgKcalText() }) + (replace || resave);
     } else if (p) {
-      info = 'Profil tersimpan tidak lengkap, jadi label gizi memakai acuan umum ' + akgKcalText() + '. Simpan ulang untuk memperbaikinya.';
+      info = H.t('Profil tersimpan tidak lengkap, jadi label gizi memakai acuan umum {akg}.', { akg: akgKcalText() }) + resave;
     } else {
-      info = 'Sampai kamu menyimpan, label gizi memakai acuan umum ' + akgKcalText() + '. Datamu hanya disimpan di peramban ini.';
+      info = H.t('Sampai kamu menyimpan, label gizi memakai acuan umum {akg}. Datamu hanya disimpan di peramban ini.', { akg: akgKcalText() });
     }
     setText(R.savedInfo, info);
   }
@@ -380,18 +423,22 @@
     // a target outside H.TARGET_KCAL can't be saved, so the labels would never use it
     var plan = s.plan && H.profile.validKcal(s.plan.target.kcal) ? s.plan : null;
     var target = plan ? Object.assign({ personal: true }, akg, plan.target) : Object.assign({ personal: false }, akg);
-    R.prevLabel.innerHTML = H.ui.nutritionLabel(n, { name: food.name, serving: H.portionText(food), level: 3, target: target });
+    var lopts = { name: food.name, serving: H.portionText(food), level: 3, target: target };
+    if (isIdName(food)) lopts.nameLang = 'id';
+    R.prevLabel.innerHTML = H.ui.nutritionLabel(n, lopts);
 
     function row(label, ref, cls, emptyText) {
       var pct = ref ? (n.kcal / ref) * 100 : null;
       return '<div class="kalk-compare__row' + (cls ? ' ' + cls : '') + '"><p class="kalk-compare__head"><span>' + label + '</span>' +
-        (pct == null ? '<b class="is-empty">' + (emptyText || 'belum dihitung') + '</b>' : '<b class="tnum">' + H.fmt(pct) + '%</b>') + '</p>' +
+        (pct == null ? '<b class="is-empty">' + (emptyText || H.t('belum dihitung')) + '</b>' : '<b class="tnum">' + H.fmt(pct) + '%</b>') + '</p>' +
         '<div class="meter" aria-hidden="true" style="--value:' + (pct == null ? 0 : Math.min(100, pct)).toFixed(1) + '%"><span class="meter__fill"></span></div></div>';
     }
-    R.compare.innerHTML = '<p class="kalk-compare__cap">Energi ' + H.esc(food.portion.label) + ' ' + H.esc(food.name.toLowerCase()) +
-      ' (' + H.fmt(n.kcal) + ' kkal) dibanding kebutuhan sehari:</p>' +
-      row('Acuan umum label, ' + H.fmt(akg.kcal) + ' kkal', akg.kcal, 'is-ref') +
-      row(s.plan ? 'Targetmu, ' + H.fmt(s.plan.target.kcal) + ' kkal' : 'Targetmu', plan ? plan.target.kcal : null, 'is-you', s.plan && !plan ? 'di luar rentang' : '');
+    var nameHTML = isIdName(food) ? H.i18n.idHtml(food.name.toLowerCase()) : H.esc(food.name.toLowerCase());
+    R.compare.innerHTML = '<p class="kalk-compare__cap">' +
+      H.t('Energi {portion} {name} ({kcal} kkal) dibanding kebutuhan sehari:', { portion: H.esc(food.portion.label), name: nameHTML, kcal: H.fmt(n.kcal) }) + '</p>' +
+      row(H.t('Acuan umum label, {kcal} kkal', { kcal: H.fmt(akg.kcal) }), akg.kcal, 'is-ref') +
+      row(s.plan ? H.t('Targetmu, {kcal} kkal', { kcal: H.fmt(s.plan.target.kcal) }) : H.t('Targetmu'), plan ? plan.target.kcal : null, 'is-you',
+        s.plan && !plan ? H.t('di luar rentang') : '');
   }
 
   function renderWorked(s) {
@@ -399,9 +446,9 @@
     if (!el) return;
     if (!s.plan) { el.hidden = true; return; }
     el.hidden = false;
-    el.innerHTML = '<span class="eyebrow">Dengan datamu</span>' +
-      '<code>10 × ' + H.esc(H.fmt(s.weight, 1)) + ' + 6,25 × ' + H.esc(H.fmt(s.height, 1)) + ' ' + MINUS + ' 5 × ' + H.esc(H.fmt(s.age, 1)) + ' ' +
-      (s.sex === 'm' ? '+ 5' : MINUS + ' 161') + ' = ' + H.fmt(s.plan.bmr) + ' kkal</code>';
+    el.innerHTML = '<span class="eyebrow">' + H.t('Dengan datamu') + '</span>' +
+      '<code>10 × ' + H.esc(H.fmt(s.weight, 1)) + ' + ' + H.fmt(6.25, 2) + ' × ' + H.esc(H.fmt(s.height, 1)) + ' ' + MINUS + ' 5 × ' + H.esc(H.fmt(s.age, 1)) + ' ' +
+      (s.sex === 'm' ? '+ 5' : MINUS + ' 161') + ' = ' + kcalText(s.plan.bmr) + '</code>';
   }
 
   function update() {
@@ -423,43 +470,46 @@
   /* ------------------------------------------------------------------ */
   function renderMethod() {
     var ref = H.REF, floor = ref.floor || {}, akg = ref.akg || {};
+    var kk = ' ' + H.t('kkal');
+    // the Mifflin–St Jeor terms, shared by both formulas
+    var terms = 'BMR = ' + H.t('10 × berat (kg) + 6,25 × tinggi (cm) − 5 × usia (tahun)');
     var html = '';
-    html += '<div class="kalk-m"><h3 class="kalk-m__title">Energi istirahat (BMR)</h3>' +
-      '<p>Energi yang dipakai tubuh untuk bernapas, memompa darah, dan menjaga suhu saat kamu diam. Kami memakai rumus Mifflin–St Jeor untuk orang dewasa:</p>' +
+    html += '<div class="kalk-m"><h3 class="kalk-m__title">' + H.t('Energi istirahat (BMR)') + '</h3>' +
+      '<p>' + H.t('Energi yang dipakai tubuh untuk bernapas, memompa darah, dan menjaga suhu saat kamu diam. Kami memakai rumus Mifflin–St Jeor untuk orang dewasa:') + '</p>' +
       '<div class="kalk-formula">' +
-      '<p><span class="eyebrow">Perempuan</span><code>BMR = 10 × berat (kg) + 6,25 × tinggi (cm) ' + MINUS + ' 5 × usia (tahun) ' + MINUS + ' 161</code></p>' +
-      '<p><span class="eyebrow">Laki-laki</span><code>BMR = 10 × berat (kg) + 6,25 × tinggi (cm) ' + MINUS + ' 5 × usia (tahun) + 5</code></p>' +
+      '<p><span class="eyebrow">' + H.t('Perempuan', null, 'people') + '</span><code>' + terms + ' ' + MINUS + ' 161</code></p>' +
+      '<p><span class="eyebrow">' + H.t('Laki-laki', null, 'people') + '</span><code>' + terms + ' + 5</code></p>' +
       '<p data-r="worked" hidden></p></div></div>';
 
-    html += '<div class="kalk-m"><h3 class="kalk-m__title">Kebutuhan harian (TDEE)</h3>' +
-      '<p>Energi istirahat dikalikan faktor aktivitas yang kamu pilih:</p><ul class="kalk-m__list" role="list">' +
+    html += '<div class="kalk-m"><h3 class="kalk-m__title">' + H.t('Kebutuhan harian (TDEE)') + '</h3>' +
+      '<p>' + H.t('Energi istirahat dikalikan faktor aktivitas yang kamu pilih:') + '</p><ul class="kalk-m__list" role="list">' +
       ACT.map(function (a) { return '<li><span>' + H.esc(a.label) + '</span><b class="tnum">× ' + H.fmt(a.factor, 3) + '</b></li>'; }).join('') + '</ul></div>';
 
-    html += '<div class="kalk-m"><h3 class="kalk-m__title">Penyesuaian tujuan</h3>' +
-      '<p>Kebutuhan harian lalu ditambah atau dikurangi sesuai tujuanmu, kemudian dibulatkan ke 10 kkal terdekat.</p><ul class="kalk-m__list" role="list">' +
-      GOALS.map(function (g) { return '<li><span>' + H.esc(g.label) + '</span><b class="tnum">' + signed(g.delta) + ' kkal</b></li>'; }).join('') + '</ul></div>';
+    html += '<div class="kalk-m"><h3 class="kalk-m__title">' + H.t('Penyesuaian tujuan') + '</h3>' +
+      '<p>' + H.t('Kebutuhan harian lalu ditambah atau dikurangi sesuai tujuanmu, kemudian dibulatkan ke 10 kkal terdekat.') + '</p><ul class="kalk-m__list" role="list">' +
+      GOALS.map(function (g) { return '<li><span>' + H.esc(g.label) + '</span><b class="tnum">' + signed(g.delta) + kk + '</b></li>'; }).join('') + '</ul></div>';
 
     if (floor.female || floor.male) {
-      html += '<div class="kalk-m"><h3 class="kalk-m__title">Batas minimum</h3>' +
-        '<ul class="kalk-m__list" role="list"><li><span>Perempuan</span><b class="tnum">' + H.fmt(floor.female) + ' kkal</b></li>' +
-        '<li><span>Laki-laki</span><b class="tnum">' + H.fmt(floor.male) + ' kkal</b></li></ul>' +
-        '<p>Saat kamu memilih menurunkan berat, target tidak kami pangkas di bawah angka ini. Kalau kebutuhan harianmu memang sudah di bawahnya, target tidak dikurangi sama sekali.</p>' +
+      html += '<div class="kalk-m"><h3 class="kalk-m__title">' + H.t('Batas minimum') + '</h3>' +
+        '<ul class="kalk-m__list" role="list"><li><span>' + H.t('Perempuan', null, 'people') + '</span><b class="tnum">' + H.fmt(floor.female) + kk + '</b></li>' +
+        '<li><span>' + H.t('Laki-laki', null, 'people') + '</span><b class="tnum">' + H.fmt(floor.male) + kk + '</b></li></ul>' +
+        '<p>' + H.t('Saat kamu memilih menurunkan berat, target tidak kami pangkas di bawah angka ini. Kalau kebutuhan harianmu memang sudah di bawahnya, target tidak dikurangi sama sekali.') + '</p>' +
         (floor.note ? '<p>' + H.esc(floor.note) + '</p>' : '') + '</div>';
     }
 
-    html += '<div class="kalk-m"><h3 class="kalk-m__title">Makro, serat, gula, dan natrium</h3>' +
-      '<p>Target energi dibagi menurut komposisi makro, lalu diubah ke gram: karbohidrat dan protein 4 kkal per gram, lemak 9 kkal per gram.</p>' +
-      '<div class="kalk-table-wrap"><table class="kalk-table"><caption class="visually-hidden">Pembagian energi tiap komposisi makro</caption>' +
-      '<thead><tr><th scope="col">Komposisi</th><th scope="col">Karbohidrat</th><th scope="col">Protein</th><th scope="col">Lemak</th></tr></thead><tbody>' +
+    html += '<div class="kalk-m"><h3 class="kalk-m__title">' + H.t('Makro, serat, gula, dan natrium') + '</h3>' +
+      '<p>' + H.t('Target energi dibagi menurut komposisi makro, lalu diubah ke gram: karbohidrat dan protein 4 kkal per gram, lemak 9 kkal per gram.') + '</p>' +
+      '<div class="kalk-table-wrap"><table class="kalk-table"><caption class="visually-hidden">' + H.t('Pembagian energi tiap komposisi makro') + '</caption>' +
+      '<thead><tr><th scope="col">' + H.t('Komposisi') + '</th><th scope="col">' + H.t('Karbohidrat') + '</th><th scope="col">' + H.t('Protein') + '</th><th scope="col">' + H.t('Lemak') + '</th></tr></thead><tbody>' +
       PRESETS.map(function (m) {
         return '<tr><th scope="row">' + H.esc(m.label) + '</th><td>' + H.fmt(m.carbs) + '%</td><td>' + H.fmt(m.protein) + '%</td><td>' + H.fmt(m.fat) + '%</td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p>Serat: 14 g untuk setiap 1.000 kkal target. Gula: paling banyak ' + H.fmt(akg.sugar) + ' g per hari. Natrium: paling banyak ' +
-      H.fmt(akg.sodium) + ' mg per hari, sama dengan acuan label gizi.</p></div>';
+      '<p>' + H.t('Serat: 14 g untuk setiap {k} kkal target. Gula: paling banyak {sugar} g per hari. Natrium: paling banyak {sodium} mg per hari, sama dengan acuan label gizi.',
+        { k: H.fmt(1000), sugar: H.fmt(akg.sugar), sodium: H.fmt(akg.sodium) }) + '</p></div>';
 
     if (BMI.length) {
-      html += '<div class="kalk-m"><h3 class="kalk-m__title">Indeks massa tubuh (IMT)</h3>' +
-        '<p>IMT = berat (kg) ÷ tinggi (m)². Angka ini hanya memakai tinggi dan berat, jadi tidak membedakan otot dan lemak. Kategorinya mengikuti batas ambang Kemenkes:</p>' +
+      html += '<div class="kalk-m"><h3 class="kalk-m__title">' + H.t('Indeks massa tubuh (IMT)') + '</h3>' +
+        '<p>' + H.t('IMT = berat (kg) ÷ tinggi (m)². Angka ini hanya memakai tinggi dan berat, jadi tidak membedakan otot dan lemak. Kategorinya mengikuti batas ambang Kemenkes:') + '</p>' +
         '<ul class="kalk-m__list" role="list">' + BMI.map(function (c) {
           return '<li><span>' + H.esc(c.label) + '</span><b class="tnum">' + H.esc(rangeText(c)) + '</b></li>';
         }).join('') + '</ul></div>';
@@ -468,7 +518,7 @@
     var src = ref.sources && typeof ref.sources === 'object' ? Object.keys(ref.sources).map(function (k) { return ref.sources[k]; })
       .filter(function (x) { return x && x.label; }) : [];
     if (src.length) {
-      html += '<div class="kalk-m"><h3 class="kalk-m__title">Sumber</h3><ul class="kalk-sources">' +
+      html += '<div class="kalk-m"><h3 class="kalk-m__title">' + H.t('Sumber') + '</h3><ul class="kalk-sources">' +
         src.map(function (x) {
           var url = /^https?:\/\//.test(String(x.url || '')) ? x.url : '';
           return '<li>' + (url ? '<a href="' + H.esc(url) + '" rel="noopener">' + H.esc(x.label) + '</a>' : H.esc(x.label)) + '</li>';
@@ -477,7 +527,7 @@
     R.methodBody.innerHTML = html;
 
     // calculator-specific caveat; the general site disclaimer already sits in the footer just below
-    R.disclaimer.innerHTML = H.ui.icon('info') + '<span>' + H.esc(CALC_NOTE) + '</span>';
+    R.disclaimer.innerHTML = H.ui.icon('info') + '<span>' + H.esc(H.t(CALC_NOTE)) + '</span>';
   }
 
   /* ------------------------------------------------------------------ */
@@ -527,14 +577,45 @@
     return !radioVal('sex') && Object.keys(FIELDS).every(function (k) { return !String(form.elements[k].value).trim(); });
   }
 
+  /* Switching language reloads the page: unsaved input survives that one reload (sessionStorage, this tab only).
+     Restored only on the page the switch led to, in the new language, within a minute; always used up. */
+  var DRAFT_KEY = 'hical.v2.kalk-draft';
+  function stashDraft(e) {
+    if (!dirty || isBlank()) return;
+    var v = { sex: radioVal('sex'), activity: radioVal('activity'), goal: radioVal('goal'), preset: radioVal('preset') };
+    Object.keys(FIELDS).forEach(function (k) { v[k] = String(form.elements[k].value); });
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ from: H.lang, to: e && e.detail && e.detail.lang, path: location.pathname, at: Date.now(), v: v }));
+    } catch (err) { /* storage refused: the reload simply starts fresh */ }
+  }
+  function restoreDraft() {
+    var d = null;
+    try { d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); sessionStorage.removeItem(DRAFT_KEY); } catch (err) { d = null; }
+    if (!d || !d.v || typeof d.v !== 'object' || d.to !== H.lang || d.from === H.lang || d.path !== location.pathname ||
+      !(Date.now() - d.at >= 0 && Date.now() - d.at < 60000)) return;
+    var v = d.v;
+    if (v.sex === 'f' || v.sex === 'm') setRadio('sex', v.sex);
+    if (byId(ACT, v.activity)) setRadio('activity', v.activity);
+    if (byId(GOALS, v.goal)) setRadio('goal', v.goal);
+    if (byId(PRESETS, v.preset)) setRadio('preset', v.preset);
+    Object.keys(FIELDS).forEach(function (k) {
+      var raw = String(v[k] == null ? '' : v[k]).trim().slice(0, 20);
+      // a number typed in the other language's format is shown in this one's ("55,5" → "55.5")
+      var n = raw ? H.parseAmount(raw.replace(/\s+/g, ''), true) : NaN;
+      form.elements[k].value = raw && isNum(n) ? numStr(n) : raw;
+      touched[k] = !!raw;
+    });
+    dirty = true;
+  }
+
   /** an error shown on blur goes to the status region: focus has already moved to the next field.
       Compared with what the region last said, so an unchanged error is not repeated and a fixed field clears it. */
   function announceError(k) {
     var st = H.$('#kalk-field-status'), el = H.$('#' + k + '-err');
     if (!st || !el) return;
-    var msg = el.hidden ? '' : el.textContent;
+    var msg = el.hidden ? '' : el.textContent, name = H.t(NAMES[k]);
     // name the field unless the message already does ("Tinggi badan harus…", "Isi usiamu…")
-    if (msg && msg.toLowerCase().indexOf(NAMES[k]) < 0) msg = NAMES[k].charAt(0).toUpperCase() + NAMES[k].slice(1) + ': ' + msg;
+    if (msg && msg.toLowerCase().indexOf(name) < 0) msg = name.charAt(0).toUpperCase() + name.slice(1) + ': ' + msg;
     if (st.textContent !== msg) st.textContent = msg;
   }
 
@@ -561,8 +642,8 @@
     if (!H.profile.save(profileFrom(s))) { refuse(H.STORE_FAIL); return; }
     dirty = false; // the form now matches what is stored
     closeToasts();
-    saveToast = H.ui.toast('Target tersimpan. Semua label gizi kini memakai targetmu.', {
-      actions: [{ label: 'Buka jurnal', href: 'jurnal.html' }]
+    saveToast = H.ui.toast(H.t('Target tersimpan. Semua label gizi kini memakai targetmu.'), {
+      actions: [{ label: H.t('Buka jurnal'), href: 'jurnal.html' }]
     });
   }
 
@@ -580,9 +661,9 @@
     R.save.focus();
     closeToasts();
     // core keeps a toast with actions open until it is used or closed, so "Batalkan" stays reachable
-    clearToast = H.ui.toast('Profil dihapus.', {
+    clearToast = H.ui.toast(H.t('Profil dihapus.'), {
       actions: [{
-        label: 'Batalkan',
+        label: H.t('Batalkan'),
         onClick: function () {
           clearToast = null;
           if (!old) return;
@@ -591,7 +672,7 @@
           if (ok) H.emit('hical:profile');
           // the toast is about to disappear: put focus back where the action started
           if (!R.foot.hidden) R.clear.focus(); else R.save.focus();
-          if (ok) H.ui.toast('Profil dikembalikan.'); else H.ui.toast(H.STORE_FAIL, { timeout: 7000 });
+          if (ok) H.ui.toast(H.t('Profil dikembalikan.')); else H.ui.toast(H.STORE_FAIL, { timeout: 7000 });
         }
       }]
     });
@@ -620,11 +701,16 @@
     loadLists();
     buildForm();
     prefill();
+    restoreDraft();
 
     var akgK = H.$('[data-akg-kcal]');
     if (akgK && H.REF.akg && H.REF.akg.kcal) akgK.textContent = H.fmt(H.REF.akg.kcal);
     if (!H.foods.length) R.preview.hidden = true;
-    else setText(R.prevFood, (H.foodById(PREVIEW_FOOD) || H.foods[0]).name.toLowerCase());
+    else {
+      var pf = H.foodById(PREVIEW_FOOD) || H.foods[0];
+      setText(R.prevFood, pf.name.toLowerCase());
+      if (isIdName(pf)) R.prevFood.setAttribute('lang', 'id');
+    }
 
     renderMethod();
 
@@ -645,6 +731,7 @@
       }
     });
     form.addEventListener('submit', onSubmit);
+    document.addEventListener('hical:beforelang', stashDraft);
     R.clear.addEventListener('click', onClear);
     R.barLink.addEventListener('click', onBarLink);
 

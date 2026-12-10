@@ -8,6 +8,11 @@
   <meta name="theme-color" content="#1d4a31">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('hical.v2.theme')||'null');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}
+  /* language before the first paint: ?lang=id|en (remembered), else a remembered choice, else the device time zone (Indonesian zones: id, others: en), else the browser language. Only explicit choices are stored. */
+  var h=document.documentElement,L=null,z='';try{L=new URLSearchParams(location.search).get('lang')}catch(e){}
+  if(L==='id'||L==='en'){try{localStorage.setItem('hical.v2.lang',JSON.stringify(L))}catch(e){}}else{L=null;try{L=JSON.parse(localStorage.getItem('hical.v2.lang')||'null')}catch(e){}}
+  if(L!=='id'&&L!=='en'){try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}L=z?(/^Asia\/(Jakarta|Pontianak|Makassar|Jayapura|Ujung_Pandang)$/.test(z)?'id':'en'):(/^i[dn](?![a-z])/i.test((navigator.languages&&navigator.languages[0])||navigator.language||'')?'id':'en')}
+  h.lang=L;if(L==='en')h.classList.add('i18n-pending');
   /* font preloads over http(s) only: from file:// Chrome refuses a crossorigin preload (the @font-face rules still load) */
   if(location.protocol!=='file:')['archivo-latin','jakarta-latin'].forEach(function(n){var l=document.createElement('link');l.rel='preload';l.as='font';l.type='font/woff2';l.crossOrigin='anonymous';l.href='assets/fonts/'+n+'.woff2';document.head.appendChild(l)})})()</script>
   <link rel="stylesheet" href="assets/css/hical.css">
@@ -15,6 +20,11 @@
   <script defer src="assets/js/data-ref.js"></script>
   <script defer src="assets/js/data-foods.js"></script>
   <script defer src="assets/js/data-recipes.js"></script>
+  <script defer src="assets/js/data-ref-en.js"></script>
+  <script defer src="assets/js/data-foods-en.js"></script>
+  <script defer src="assets/js/data-recipes-en.js"></script>
+  <script defer src="assets/js/i18n/en-core.js"></script>
+  <script defer src="assets/js/i18n/en-kalori.js"></script>
   <script defer src="assets/js/core.js"></script>
   <script defer src="assets/js/pages/kalori.js"></script>
 </head>
@@ -23,64 +33,64 @@
 
   <main id="main" class="kt">
     <div class="wrap page-head kt-head">
-      <p class="eyebrow">Database kalori</p>
-      <h1 class="display h2 kt-head__title" id="kt-title">Kalori makanan</h1>
-      <p class="lead" data-lead>Makanan dan minuman sehari-hari, lengkap dengan karbohidrat, protein, dan lemaknya. Angkanya untuk satu porsi yang umum disantap, dan takarannya bisa kamu ubah di halaman detail.</p>
+      <p class="eyebrow" data-i18n>Database kalori</p>
+      <h1 class="display h2 kt-head__title" id="kt-title" data-i18n>Kalori makanan</h1>
+      <p class="lead" data-lead data-i18n>Makanan dan minuman sehari-hari, lengkap dengan karbohidrat, protein, dan lemaknya. Angkanya untuk satu porsi yang umum disantap, dan takarannya bisa kamu ubah di halaman detail.</p>
     </div>
 
     <div class="kt-bar no-print" data-bar>
-      <form class="wrap kt-bar__inner" role="search" aria-label="Cari dan saring makanan" data-form novalidate>
+      <form class="wrap kt-bar__inner" role="search" aria-label="Cari dan saring makanan" data-i18n-attr="aria-label" data-form novalidate>
         <div class="kt-bar__row">
           <div class="search kt-search" data-search>
-            <label class="visually-hidden" for="kt-q">Cari makanan</label>
+            <label class="visually-hidden" for="kt-q" data-i18n>Cari makanan</label>
             <div class="search__box">
               <svg class="search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <input class="search__input" id="kt-q" name="q" type="search" placeholder="Cari: soto, tempe, es teh…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="80" data-hc-search>
+              <input class="search__input" id="kt-q" name="q" type="search" placeholder="Cari: soto, tempe, es teh…" data-i18n-attr="placeholder" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="80" data-hc-search>
               <span class="search__kbd" aria-hidden="true">/</span>
-              <button class="search__clear" type="button" aria-label="Hapus pencarian" data-clear><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+              <button class="search__clear" type="button" aria-label="Hapus pencarian" data-i18n-attr="aria-label" data-clear><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
           </div>
 
           <div class="kt-sort">
-            <label class="eyebrow kt-sort__label" for="kt-sort">Urutkan</label>
+            <label class="eyebrow kt-sort__label" for="kt-sort" data-i18n>Urutkan</label>
             <select class="select select--pill kt-sort__select" id="kt-sort" name="urut" data-sort>
-              <option value="nama">Nama A–Z</option>
-              <option value="kalori-rendah">Kalori terendah</option>
-              <option value="kalori-tinggi">Kalori tertinggi</option>
-              <option value="protein">Protein tertinggi</option>
+              <option value="nama" data-i18n>Nama A–Z</option>
+              <option value="kalori-rendah" data-i18n>Kalori terendah</option>
+              <option value="kalori-tinggi" data-i18n>Kalori tertinggi</option>
+              <option value="protein" data-i18n>Protein tertinggi</option>
             </select>
           </div>
 
           <fieldset class="kt-fs">
-            <legend class="visually-hidden">Angka yang ditampilkan</legend>
+            <legend class="visually-hidden" data-i18n>Angka yang ditampilkan</legend>
             <div class="seg">
-              <input type="radio" name="per" id="kt-per-porsi" value="porsi" checked><label for="kt-per-porsi">Per porsi</label>
+              <input type="radio" name="per" id="kt-per-porsi" value="porsi" checked><label for="kt-per-porsi" data-i18n>Per porsi</label>
               <input type="radio" name="per" id="kt-per-100" value="100"><label for="kt-per-100">Per 100 g</label>
             </div>
           </fieldset>
 
           <fieldset class="kt-fs">
-            <legend class="visually-hidden">Tampilan hasil</legend>
+            <legend class="visually-hidden" data-i18n>Tampilan hasil</legend>
             <div class="seg">
-              <input type="radio" name="tampilan" id="kt-view-kartu" value="kartu" checked><label for="kt-view-kartu">Kartu</label>
-              <input type="radio" name="tampilan" id="kt-view-tabel" value="tabel"><label for="kt-view-tabel">Tabel</label>
+              <input type="radio" name="tampilan" id="kt-view-kartu" value="kartu" checked><label for="kt-view-kartu" data-i18n>Kartu</label>
+              <input type="radio" name="tampilan" id="kt-view-tabel" value="tabel"><label for="kt-view-tabel" data-i18n>Tabel</label>
             </div>
           </fieldset>
         </div>
 
-        <div class="chips kt-cats" role="group" aria-label="Kategori" data-cats></div>
+        <div class="chips kt-cats" role="group" aria-label="Kategori" data-i18n-attr="aria-label" data-cats></div>
       </form>
     </div>
 
     <section class="wrap kt-results" aria-labelledby="kt-results-title" data-results-section>
-      <h2 class="visually-hidden" id="kt-results-title">Daftar makanan</h2>
+      <h2 class="visually-hidden" id="kt-results-title" data-i18n>Daftar makanan</h2>
       <p class="visually-hidden" role="status" aria-live="polite" data-live></p>
       <div class="kt-results__head" data-results-head>
         <p class="kt-count" aria-hidden="true" data-count></p>
-        <button class="btn btn--sm kt-reset" type="button" data-reset hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>Hapus filter</button>
+        <button class="btn btn--sm kt-reset" type="button" data-reset data-i18n hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>Hapus filter</button>
       </div>
       <div data-results></div>
-      <p class="note kt-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg><span>Angka gizi adalah perkiraan, sebagian besar dari TKPI Kemenkes RI dan USDA FoodData Central. Buka halaman detail untuk melihat sumbernya, label gizi lengkap, dan mengubah takaran.</span></p>
+      <p class="note kt-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg><span data-i18n>Angka gizi adalah perkiraan, sebagian besar dari TKPI Kemenkes RI dan USDA FoodData Central. Buka halaman detail untuk melihat sumbernya, label gizi lengkap, dan mengubah takaran.</span></p>
     </section>
   </main>
 

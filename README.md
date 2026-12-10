@@ -1,6 +1,6 @@
 # Hi!Cal v2
 
-Situs kalori dan resep rumahan berbahasa Indonesia. Kamu bisa mencari kalori makanan sehari-hari, membaca gizinya dalam format label "Informasi Nilai Gizi" ala BPOM, menghitung kebutuhan energi, mencatat makanan harian, dan memasak resep dengan takaran yang bisa disesuaikan.
+Situs kalori dan resep rumahan Indonesia, dalam Bahasa Indonesia dan English. Kamu bisa mencari kalori makanan sehari-hari, membaca gizinya dalam format label "Informasi Nilai Gizi" ala BPOM, menghitung kebutuhan energi, mencatat makanan harian, dan memasak resep dengan takaran yang bisa disesuaikan.
 
 v2 adalah desain ulang total dari versi pertama. Versi pertama tetap ada di branch `main`.
 
@@ -27,6 +27,25 @@ Tidak perlu build atau instalasi. Pilih salah satu:
   ```
 - Di GitHub Pages, situs jalan apa adanya dari root branch ini.
 
+## Bahasa
+
+Situs tersedia dalam Bahasa Indonesia dan English. Bahasa dipilih otomatis sebelum halaman tampil, dengan urutan:
+
+1. Parameter `?lang=id` atau `?lang=en` di URL. Pilihan ini disimpan.
+2. Pilihan yang pernah disimpan (`hical.v2.lang` di `localStorage`).
+3. Zona waktu perangkat. Zona waktu Indonesia (WIB, WITA, WIT) memakai Bahasa Indonesia, zona lain memakai English.
+4. Bahasa browser, kalau zona waktu tidak terbaca.
+
+Deteksi memakai zona waktu, bukan alamat IP, jadi tidak ada layanan luar yang dipanggil dan tetap jalan offline. Hasil deteksi otomatis tidak disimpan.
+
+Pengunjung bisa ganti bahasa lewat tombol globe (ID/EN) di header, di menu HP, atau di footer. Pilihan itu disimpan dan berlaku di semua halaman.
+
+Untuk menambah atau mengubah teks:
+
+- Teks antarmuka memakai `HiCal.t('teks Indonesia')`. Terjemahan English-nya ada di `assets/js/i18n/en-core.js` (bersama) dan `en-<halaman>.js`. Markup statis memakai atribut `data-i18n`, `data-i18n-html`, dan `data-i18n-attr`.
+- Data makanan, resep, dan acuan gizi diterjemahkan lewat `assets/js/data-*-en.js`. Nama asli Indonesia tetap disimpan, jadi pencarian dalam mode English tetap menemukan "nasi goreng" maupun "fried rice".
+- Buka halaman dengan `?lang=en`, lalu cek `HiCal.i18n.missing` (teks belum diterjemahkan) dan `HiCal.i18n.missingData` (data belum diterjemahkan) di console. Keduanya harus kosong.
+
 ## Data dan perhitungan
 
 - **Gizi makanan:** per 100 g (atau 100 ml), terutama dari TKPI (Tabel Komposisi Pangan Indonesia) 2017, sebagian dari USDA FoodData Central dan label kemasan. Sumber tiap makanan tercantum di halaman detailnya.
@@ -52,6 +71,8 @@ Profil, target, jurnal, dan daftar makanan yang terakhir dilihat hanya disimpan 
     ├── css/pages/*.css     gaya khusus tiap halaman
     ├── js/core.js          API bersama window.HiCal: pencarian, perhitungan, penyimpanan, header/footer, komponen UI
     ├── js/data-*.js        data makanan, resep, dan acuan gizi
+    ├── js/data-*-en.js     terjemahan English untuk data di atas
+    ├── js/i18n/en-*.js     kamus English untuk teks antarmuka
     ├── js/pages/*.js       logika tiap halaman
     ├── fonts/              Archivo dan Plus Jakarta Sans (lisensi SIL OFL, teks lisensi disertakan)
     └── img/                foto AVIF + JPEG

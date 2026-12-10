@@ -2,13 +2,279 @@
    Hi!Cal v2 — core
    Shared helpers for every page. Classic script (no modules) so the site also
    works when index.html is opened straight from disk (file://).
-   Load order on every page: data-foods.js, data-recipes.js, core.js, page js.
+   Load order on every page (all defer): data-ref.js, data-foods.js, data-recipes.js,
+   data-ref-en.js, data-foods-en.js, data-recipes-en.js, i18n/en-core.js, i18n/en-<page>.js,
+   core.js, pages/<page>.js.
    ========================================================================== */
 (function () {
   'use strict';
 
   var H = (window.HiCal = window.HiCal || {});
   H.version = '2.0.0';
+
+  /* ------------------------------------------------------------------ */
+  /* Language                                                             */
+  /* ------------------------------------------------------------------ */
+  /* The inline <head> script of every page picks the language before the first paint
+     (?lang= → stored choice → device time zone → browser language) and sets <html lang>.
+     Indonesian is the source language: H.t(key) takes the exact Indonesian text as its key,
+     so Indonesian output never changes. English lives in window.HICAL_EN (assets/js/i18n/). */
+  var docEl = document.documentElement;
+  function hasOwn(o, k) { return o != null && Object.prototype.hasOwnProperty.call(o, k); }
+  H.lang = docEl.getAttribute('lang') === 'en' ? 'en' : 'id';
+  H.locale = H.lang === 'en' ? 'en-US' : 'id-ID';
+  /** the two languages, each named in its own language */
+  H.LANGS = [{ id: 'id', name: 'Bahasa Indonesia', code: 'ID' }, { id: 'en', name: 'English', code: 'EN' }];
+  H.i18n = {
+    /** dictionary keys (and "unit:…" keys) English asked for but HICAL_EN lacks, deduped, first seen first */
+    missing: [],
+    /** data strings the English overlays leave in Indonesian: "food:nasi-goreng.blurb", "recipe:…", "ref.…" */
+    missingData: [],
+    /** true when HICAL_EN has an English text for `key` (never records a miss) */
+    has: function (key) { var d = window.HICAL_EN; return hasOwn(d, key) && d[key] != null; }
+  };
+  function i18nMiss(key) { if (H.i18n.missing.indexOf(key) < 0) H.i18n.missing.push(key); }
+  /** "{name}" → String(vars.name); unknown or null placeholders stay as they are */
+  function interp(s, vars) {
+    s = String(s);
+    if (!vars || s.indexOf('{') < 0) return s;
+    return s.replace(/\{(\w+)\}/g, function (m, k) { return hasOwn(vars, k) && vars[k] != null ? String(vars[k]) : m; });
+  }
+  /** English singular: 1, a lone fraction ("½ serving"), or a number between 0 and 1 */
+  function isOne(n) {
+    if (typeof n === 'number') return n > 0 && n <= 1;
+    n = String(n == null ? '' : n).trim();
+    return n === '1' || /^[½¼¾⅓⅔⅛]$/.test(n);
+  }
+  function pickForm(v, n) { return v && typeof v === 'object' ? (isOne(n) ? v.one : v.other) : v; }
+  function enValue(key, ctx) {
+    var d = window.HICAL_EN || {};
+    if (ctx && hasOwn(d, ctx + '|' + key)) return d[ctx + '|' + key];
+    return hasOwn(d, key) ? d[key] : undefined;
+  }
+  /**
+   * Translate. key: the exact Indonesian text, with {placeholders}; vars: values for them (format numbers
+   * with H.fmt first, escape HTML as before); ctx: optional context, English looks up "ctx|key" first.
+   * Indonesian returns the key interpolated. English returns HICAL_EN[key] (a string, or {one, other}
+   * picked by vars.n); a missing key is recorded in H.i18n.missing and the Indonesian is returned.
+   */
+  H.t = function (key, vars, ctx) {
+    if (key == null) return '';
+    key = String(key);
+    if (H.lang !== 'en' || !key) return interp(key, vars);
+    var v = pickForm(enValue(key, ctx), vars && vars.n);
+    if (typeof v !== 'string') { i18nMiss(key); return interp(key, vars); }
+    return interp(v, vars);
+  };
+  /** unit word for display: Indonesian as is ("sdt"); English from HICAL_EN["unit:sdt"], {one, other} by qty */
+  H.unitLabel = function (unit, qty) {
+    unit = unit == null ? '' : String(unit);
+    if (H.lang !== 'en' || !unit) return unit;
+    var v = pickForm(enValue('unit:' + unit), qty == null ? NaN : Number(qty));
+    if (typeof v !== 'string') { i18nMiss('unit:' + unit); return unit; }
+    return v;
+  };
+  /** escaped text kept in Indonesian inside an English page (dish names, regulations): lang="id" for screen readers */
+  H.i18n.idHtml = function (text) {
+    return H.lang === 'en' ? '<span lang="id">' + H.esc(text) + '</span>' : H.esc(text);
+  };
+
+  /* English plurals for portion words: "1 bowl" → "bowls", "medium piece + broth" → "medium pieces + broth" */
+  var PLURAL_EN = { fish: 'fish', catfish: 'catfish', leaf: 'leaves', loaf: 'loaves', half: 'halves', knife: 'knives', potato: 'potatoes', tomato: 'tomatoes', mango: 'mangoes', person: 'people' };
+  H.i18n.pluralEn = function (w) {
+    var lw = String(w).toLowerCase();
+    if (hasOwn(PLURAL_EN, lw)) return PLURAL_EN[lw];
+    if (/fish$/.test(lw)) return w;
+    if (/(s|x|z|ch|sh)$/.test(lw)) return w + 'es';
+    if (/[^aeiou]y$/.test(lw)) return w.slice(0, -1) + 'ies';
+    return w + 's';
+  };
+  /** pluralises the noun that ends the first phrase: "piece, boneless" → "pieces, boneless", "ear of corn" → "ears of corn" */
+  H.i18n.pluralizeHead = function (text) {
+    text = String(text);
+    var cut = text.search(/\s*[,+(]|\s+(of|with|without|in|and|plus)\s/i);
+    var head = cut < 0 ? text : text.slice(0, cut), tail = cut < 0 ? '' : text.slice(cut);
+    return head.replace(/([A-Za-z]+)$/, function (w) { return H.i18n.pluralEn(w); }) + tail;
+  };
+
+  /* ----- Static markup: data-i18n, data-i18n-html, data-i18n-attr, <title>, meta description ----- */
+  function normWs(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  H.i18n.norm = normWs;
+  function sel(root, q) {
+    var list = Array.prototype.slice.call(root.querySelectorAll(q));
+    if (root.matches && root.matches(q)) list.unshift(root);
+    return list;
+  }
+  /** English text into an element that may hold icons: text nodes change, text-free children (svg) stay */
+  function setText(el, v) {
+    var kids = Array.prototype.slice.call(el.childNodes);
+    var hasTextEl = kids.some(function (n) { return n.nodeType === 1 && normWs(n.textContent); });
+    var texts = kids.filter(function (n) { return n.nodeType === 3 && normWs(n.nodeValue); });
+    if (hasTextEl || !texts.length || texts.length === kids.length) { el.textContent = v; return; }
+    texts.forEach(function (n, i) {
+      if (i) { n.nodeValue = ''; return; }
+      var lead = /^\s*/.exec(n.nodeValue)[0], trail = /\s*$/.exec(n.nodeValue)[0];
+      n.nodeValue = lead + v + trail;
+    });
+  }
+  /**
+   * Translate static markup under `root` (default: document) into English; no-op in Indonesian.
+   * [data-i18n]: key = whitespace-normalised textContent (NBSP counts as a space), the text is replaced
+   *   (text-free children such as icons stay). [data-i18n-html]: key = whitespace-normalised innerHTML,
+   *   replaced by the English HTML. [data-i18n-attr="placeholder aria-label …"]: each listed attribute's
+   *   value is its own key. Each element is translated once; misses go to H.i18n.missing.
+   */
+  H.i18n.apply = function (root) {
+    if (H.lang !== 'en') return;
+    root = root || document;
+    sel(root, '[data-i18n]').forEach(function (el) {
+      if (el.__hcI18nText) return;
+      el.__hcI18nText = true;
+      var key = normWs(el.textContent);
+      if (!key) return;
+      var v = H.t(key);
+      if (v !== key) setText(el, v);
+    });
+    sel(root, '[data-i18n-html]').forEach(function (el) {
+      if (el.__hcI18nHtml) return;
+      el.__hcI18nHtml = true;
+      var key = normWs(el.innerHTML);
+      if (!key) return;
+      var v = H.t(key);
+      if (v !== key) el.innerHTML = v;
+    });
+    sel(root, '[data-i18n-attr]').forEach(function (el) {
+      var done = el.__hcI18nAttr || (el.__hcI18nAttr = {});
+      String(el.getAttribute('data-i18n-attr') || '').split(/\s+/).forEach(function (a) {
+        if (!a || done[a]) return;
+        done[a] = true;
+        var key = normWs(el.getAttribute(a));
+        if (key) el.setAttribute(a, H.t(key));
+      });
+    });
+    if (root === document) {
+      if (!applyStatic.titleDone) {
+        applyStatic.titleDone = true;
+        var tk = normWs(document.title);
+        if (tk) document.title = H.t(tk);
+        var md = document.querySelector('meta[name="description"]');
+        var mk = md && normWs(md.getAttribute('content'));
+        if (mk) md.setAttribute('content', H.t(mk));
+      }
+    }
+  };
+  /** hreflang alternates for search engines: ?lang=id, ?lang=en, and the address without it (x-default, which
+      picks the language itself). Absolute URLs are required, so only over http(s). */
+  function addAlternates() {
+    if (!/^https?:$/.test(location.protocol) || document.querySelector('link[hreflang]')) return;
+    [['id', 'id'], ['en', 'en'], ['x-default', null]].forEach(function (a) {
+      var l = document.createElement('link');
+      l.rel = 'alternate';
+      l.hreflang = a[0];
+      l.href = location.origin + H.i18n.url(a[1]).replace(/#.*$/, '');
+      document.head.appendChild(l);
+    });
+  }
+  function applyStatic() {
+    addAlternates();
+    H.i18n.apply(document);
+    docEl.classList.remove('i18n-pending');
+    if (docEl.getAttribute('class') === '') docEl.removeAttribute('class');
+  }
+
+  /* ----- Switching ----- */
+  /** this page's address without ?lang= (other parameters and the hash stay) */
+  H.i18n.url = function (lang) {
+    var p = new URLSearchParams(location.search);
+    p.delete('lang');
+    if (lang) p.set('lang', lang);
+    var qs = p.toString();
+    return location.pathname + (qs ? '?' + qs : '') + location.hash;
+  };
+  /** remember `lang` and show this page in it; if storage is refused, the choice travels in ?lang= instead */
+  H.i18n.setLang = function (lang) {
+    if (lang !== 'id' && lang !== 'en') return;
+    // last chance for a page to keep unsaved input across the reload (kalkulator.js listens)
+    H.emit('hical:beforelang', { lang: lang });
+    var ok = H.store.set('lang', lang);
+    var had = new URLSearchParams(location.search).has('lang');
+    H.i18n.go(ok ? H.i18n.url() : H.i18n.url(lang), ok && !had);
+  };
+  /** navigation used by setLang (tests may replace it): reload when the address stays the same */
+  H.i18n.go = function (url, reload) {
+    if (reload) location.reload();
+    else location.replace(url);
+  };
+
+  /* ----- English data overlays (HICAL_FOODS_EN, HICAL_RECIPES_EN, HICAL_REF_EN) ----- */
+  /* Strings only, same shape, matched by key and array index; ids, enums and URLs are never replaced. */
+  var KEEP = { id: 1, foodId: 1, recipeId: 1, category: 1, unit: 1, image: 1, difficulty: 1, confidence: 1, url: 1, sourceUrl: 1 };
+  function overlayStrings(tgt, ov, path, skip) {
+    var isArr = Array.isArray(tgt);
+    (isArr ? tgt.map(function (x, i) { return i; }) : Object.keys(tgt)).forEach(function (k) {
+      if (!isArr && (KEEP[k] || (skip && skip[k]))) return;
+      var v = tgt[k], o;
+      if (isArr) o = Array.isArray(ov) ? ov[k] : undefined;
+      else o = ov && typeof ov === 'object' && !Array.isArray(ov) && hasOwn(ov, k) ? ov[k] : undefined;
+      var p = path + (isArr ? '[' + k + ']' : '.' + k);
+      if (typeof v === 'string') {
+        if (typeof o === 'string') tgt[k] = o;
+        else if (v.trim()) H.i18n.missingData.push(p);
+      } else if (v && typeof v === 'object') overlayStrings(v, o, p);
+    });
+  }
+  function clone(o) { try { return JSON.parse(JSON.stringify(o)); } catch (e) { return null; } }
+  var ORIG = { foods: {}, recipes: {} };
+  /** the untouched Indonesian food / recipe (a copy), in both languages; null when unknown */
+  H.i18n.originalFood = function (id) { return hasOwn(ORIG.foods, id) ? clone(ORIG.foods[id]) : null; };
+  H.i18n.originalRecipe = function (id) { return hasOwn(ORIG.recipes, id) ? clone(ORIG.recipes[id]) : null; };
+  function overlayData() {
+    var en = H.lang === 'en';
+    var FE = window.HICAL_FOODS_EN, RE = window.HICAL_RECIPES_EN;
+    if (en && Array.isArray(window.HICAL_FOODS) && !FE) H.i18n.missingData.push('HICAL_FOODS_EN');
+    if (en && Array.isArray(window.HICAL_RECIPES) && !RE) H.i18n.missingData.push('HICAL_RECIPES_EN');
+    if (en && window.HICAL_REF && !window.HICAL_REF_EN) H.i18n.missingData.push('HICAL_REF_EN');
+    // the page scripts cope with broken data on their own: never throw here
+    (Array.isArray(window.HICAL_FOODS) ? window.HICAL_FOODS : []).forEach(function (f) {
+      if (!f || typeof f !== 'object' || !f.id) return;
+      var orig = clone(f) || {};
+      ORIG.foods[f.id] = orig;
+      if (en) {
+        var o = hasOwn(FE, f.id) ? FE[f.id] : null;
+        if (!o) H.i18n.missingData.push('food:' + f.id);
+        else {
+          overlayStrings(f, o, 'food:' + f.id, { aliases: 1 });
+          // English aliases first, then the Indonesian name and aliases: search finds both languages
+          var seen = {};
+          f.aliases = [].concat(Array.isArray(o.aliases) ? o.aliases : [], [orig.name], Array.isArray(orig.aliases) ? orig.aliases : [])
+            .filter(function (a) { var k = typeof a === 'string' ? a.toLowerCase() : ''; if (!k || seen[k]) return false; seen[k] = 1; return true; });
+        }
+      }
+      f.nameId = orig.name;
+    });
+    (Array.isArray(window.HICAL_RECIPES) ? window.HICAL_RECIPES : []).forEach(function (r) {
+      if (!r || typeof r !== 'object' || !r.id) return;
+      var orig = clone(r) || {};
+      ORIG.recipes[r.id] = orig;
+      if (en) {
+        if (!hasOwn(RE, r.id)) H.i18n.missingData.push('recipe:' + r.id);
+        overlayStrings(r, hasOwn(RE, r.id) ? RE[r.id] : null, 'recipe:' + r.id);
+      }
+      r.titleId = orig.title;
+      r.regionId = orig.region;
+      r.tagsId = Array.isArray(orig.tags) ? orig.tags : [];
+      (Array.isArray(r.ingredientGroups) ? r.ingredientGroups : []).forEach(function (g, gi) {
+        var og = Array.isArray(orig.ingredientGroups) ? orig.ingredientGroups[gi] : null;
+        if (g && og && typeof g === 'object') g.titleId = og.title;
+        (g && Array.isArray(g.items) ? g.items : []).forEach(function (it, ii) {
+          if (it && typeof it === 'object' && og && Array.isArray(og.items) && og.items[ii]) it.nameId = og.items[ii].name;
+        });
+      });
+    });
+    if (en && window.HICAL_REF && typeof window.HICAL_REF === 'object') overlayStrings(window.HICAL_REF, window.HICAL_REF_EN || null, 'ref');
+  }
+  overlayData();
+
   H.foods = window.HICAL_FOODS || [];
   H.recipes = window.HICAL_RECIPES || [];
 
@@ -17,7 +283,7 @@
   /* ------------------------------------------------------------------ */
   H.REF = window.HICAL_REF || {
     akg: { kcal: 2150, protein: 60, fat: 63, carbs: 325, fiber: 30, sodium: 1500, sugar: 50 },
-    footnote: '*Persen AKG berdasarkan kebutuhan energi 2150 kkal. Kebutuhan energi Anda mungkin lebih tinggi atau lebih rendah.',
+    footnote: H.t('*Persen AKG berdasarkan kebutuhan energi 2150 kkal. Kebutuhan energi Anda mungkin lebih tinggi atau lebih rendah.'),
     bmi: [],
     activities: [],
     activityFactors: [],
@@ -50,6 +316,14 @@
     var m = H.MEALS.find(function (x) { return x.id === id; });
     return m ? m.label : id;
   };
+  /** labels in the page language; labelId keeps the Indonesian (search matches both) */
+  function translateLabels(list, fields) {
+    list.forEach(function (x) {
+      fields.forEach(function (k) { x[k + 'Id'] = x[k]; if (H.lang === 'en') x[k] = H.t(x[k]); });
+    });
+  }
+  translateLabels(H.CATEGORIES, ['label']);
+  translateLabels(H.MEALS, ['label']);
 
   var NUTRIENTS = ['kcal', 'protein', 'fat', 'carbs', 'fiber', 'sugar', 'sodium'];
   H.NUTRIENTS = NUTRIENTS;
@@ -112,28 +386,32 @@
   };
 
   /** one message for every write to localStorage that failed (storage full or blocked) */
-  H.STORE_FAIL = 'Belum tersimpan. Penyimpanan peramban penuh atau diblokir.';
+  H.STORE_FAIL = H.t('Belum tersimpan. Penyimpanan peramban penuh atau diblokir.');
   /** limits for amounts typed by the user, the same on every page */
   H.LIMITS = { grams: 5000, servings: 20 };
   /**
-   * Read a typed amount the Indonesian way: "2,5" = 2.5 and "1.000" = 1000.
-   * With `decimals` (recipe servings) a dot is always a decimal point: "1.5" = 1.5.
+   * Read a typed amount in the page's language.
+   * Indonesian: "2,5" = 2.5 and "1.000" = 1000; with `decimals` (recipe servings) a dot is always a
+   * decimal point: "1.5" = 1.5. English: "2.5" = 2.5 and "1,000" = 1000; a comma that is not a
+   * thousands separator ("2,5"), or any comma with `decimals`, reads as a decimal point.
    * Returns NaN when it isn't a number.
    */
   H.parseAmount = function (raw, decimals) {
     var s = String(raw == null ? '' : raw).trim().replace(/\s+/g, '');
     if (!s) return NaN;
-    if (!decimals && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    if (H.lang === 'en') {
+      if (!decimals && /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+    } else if (!decimals && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
     s = s.replace(',', '.');
     return /^\d*\.?\d+$/.test(s) ? Number(s) : NaN;
   };
 
   /* ------------------------------------------------------------------ */
-  /* Number formatting (Indonesian conventions: 1.234,5)                 */
+  /* Number formatting (H.locale: Indonesian 1.234,5 · English 1,234.5)  */
   /* ------------------------------------------------------------------ */
   var nf = {};
   function numberFormat(dec) {
-    if (!nf[dec]) nf[dec] = new Intl.NumberFormat('id-ID', { maximumFractionDigits: dec, minimumFractionDigits: 0 });
+    if (!nf[dec]) nf[dec] = new Intl.NumberFormat(H.locale, { maximumFractionDigits: dec, minimumFractionDigits: 0 });
     return nf[dec];
   }
   H.fmt = function (n, dec) {
@@ -144,14 +422,14 @@
   /** grams for labels: <10 g → 1 decimal, otherwise whole grams */
   H.fmtG = function (n) {
     if (n == null || isNaN(n)) return '–';
-    if (n > 0 && n < 0.5) return '<0,5';
+    if (n > 0 && n < 0.5) return '<' + H.fmt(0.5, 1);
     return n < 10 ? H.fmt(Math.round(n * 10) / 10, 1) : H.fmt(n);
   };
   H.fmtMinutes = function (m) {
     m = Math.round(m || 0);
-    if (m < 60) return m + ' mnt';
+    if (m < 60) return H.t('{m} mnt', { m: m });
     var h = Math.floor(m / 60), r = m % 60;
-    return h + ' jam' + (r ? ' ' + r + ' mnt' : '');
+    return H.t('{h} jam', { h: h }) + (r ? ' ' + H.t('{m} mnt', { m: r }) : '');
   };
   var FRACTIONS = [[0.125, '⅛'], [0.25, '¼'], [1 / 3, '⅓'], [0.5, '½'], [2 / 3, '⅔'], [0.75, '¾']];
   /** recipe quantities: 1.5 → "1½", 0.25 → "¼", 437.5 g → "440" */
@@ -292,7 +570,7 @@
     // dropFuzzy: when some item really contains the words, hide items that only matched by a typo
     // ("asam" must not list "ayam" recipes next to the ones made with asam)
     if (opts.dropFuzzy && out.some(function (r) { return !r.fuzzy; })) out = out.filter(function (r) { return !r.fuzzy; });
-    out.sort(function (a, b) { return b.score - a.score || (opts.name(a.item)).localeCompare(opts.name(b.item), 'id'); });
+    out.sort(function (a, b) { return b.score - a.score || (opts.name(a.item)).localeCompare(opts.name(b.item), H.lang); });
     // when there are strong matches, drop the weak typo tail ("sate" should not list "semangka")
     if (opts.trim !== false && out.length) {
       var cut = out[0].score >= 55 ? 55 : out[0].score * 0.6;
@@ -300,23 +578,39 @@
     }
     return opts.limit ? out.slice(0, opts.limit) : out;
   }
-  /** returns [{item: food, score}] best first */
+  /** Indonesian category label, for English search ("minuman" still finds drinks) */
+  function categoryLabelId(id) {
+    var c = H.CATEGORIES.find(function (x) { return x.id === id; });
+    return c ? c.labelId || c.label : '';
+  }
+  /**
+   * returns [{item: food, score}] best first. In English the aliases already hold the Indonesian
+   * name and aliases (see overlayData), and the Indonesian category label is searched too.
+   */
   H.searchFoods = function (query, opts) {
     opts = opts || {};
     var list = opts.category ? H.foods.filter(function (f) { return f.category === opts.category; }) : H.foods;
     return rank(list, query, function (f) {
       var fields = [[f.name, 1], [H.categoryLabel(f.category), 0.55]];
+      if (H.lang === 'en') fields.push([categoryLabelId(f.category), 0.55]);
       (f.aliases || []).forEach(function (a) { fields.push([a, 0.96]); });
       return fields;
     }, { limit: opts.limit, trim: opts.trim, name: function (f) { return f.name; } });
   };
+  /** in English also matches the Indonesian title, region, tags and ingredient names */
   H.searchRecipes = function (query, opts) {
     opts = opts || {};
+    var en = H.lang === 'en';
     return rank(H.recipes, query, function (r) {
       var fields = [[r.title, 1], [r.region || '', 0.6]];
+      if (en) fields.push([r.titleId || '', 0.96], [r.regionId || '', 0.6]);
       (r.tags || []).forEach(function (t) { fields.push([t, 0.8]); });
+      if (en) (r.tagsId || []).forEach(function (t) { fields.push([t, 0.8]); });
       (r.ingredientGroups || []).forEach(function (g) {
-        g.items.forEach(function (it) { fields.push([it.name, 0.5]); });
+        g.items.forEach(function (it) {
+          fields.push([it.name, 0.5]);
+          if (en && it.nameId) fields.push([it.nameId, 0.5]);
+        });
       });
       return fields;
     }, { limit: opts.limit, trim: false, dropFuzzy: true, name: function (r) { return r.title; } });
@@ -363,6 +657,7 @@
     { id: 'jaga', label: 'Jaga berat', delta: 0, note: 'Makan sesuai kebutuhan energi harianmu.' },
     { id: 'naik', label: 'Naikkan berat', delta: 300, note: 'Surplus ±300 kkal/hari untuk kenaikan bertahap.' }
   ];
+  translateLabels(H.GOALS, ['label', 'note']);
   H.calc = {
     /** Mifflin–St Jeor. sex: 'm' | 'f'; weight kg; height cm; age years */
     bmr: function (p) { return 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'm' ? 5 : -161); },
@@ -521,7 +816,7 @@
         if (n.kcal != null) n.kcal = Math.round(n.kcal);
         return {
           name: r.title,
-          amount: H.fmtQty(s) + ' porsi',
+          amount: H.t('{n} porsi', { n: H.fmtQty(s) }),
           nutrients: n,
           href: 'masak.html?id=' + encodeURIComponent(r.id),
           kind: 'recipe'
@@ -580,8 +875,8 @@
   function syncThemeButton(btn) {
     var dark = H.theme.get() === 'dark';
     btn.innerHTML = H.ui.icon(dark ? 'sun' : 'moon');
-    btn.setAttribute('aria-label', dark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap');
-    btn.setAttribute('title', dark ? 'Mode terang' : 'Mode gelap');
+    btn.setAttribute('aria-label', dark ? H.t('Ganti ke mode terang') : H.t('Ganti ke mode gelap'));
+    btn.setAttribute('title', dark ? H.t('Mode terang') : H.t('Mode gelap'));
   }
   /** follow a theme picked in another tab, or while this page sat in the back/forward cache */
   function applyStoredTheme() {
@@ -625,7 +920,8 @@
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15zM20 17v5H6.5A2.5 2.5 0 0 1 4 19.5"/>',
     maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
-    walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v5M7 12l2-4 4 1 3 3 3 1M9 8l-2 6"/>'
+    walk: '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v5M7 12l2-4 4 1 3 3 3 1M9 8l-2 6"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>'
   };
   H.ui = {};
   H.ui.icon = function (name, cls) {
@@ -656,25 +952,30 @@
     opts = opts || {};
     var s = H.energyShare(n);
     function seg(k) { return s[k] >= 0.5 ? '<span class="macrobar__seg macrobar__seg--' + k + '" style="width:' + s[k].toFixed(1) + '%"></span>' : ''; }
-    var label = 'Sumber energi: karbohidrat ' + Math.round(s.carbs) + '%, protein ' + Math.round(s.protein) + '%, lemak ' + Math.round(s.fat) + '%';
+    var label = H.t('Sumber energi: karbohidrat {carbs}%, protein {protein}%, lemak {fat}%', { carbs: Math.round(s.carbs), protein: Math.round(s.protein), fat: Math.round(s.fat) });
     var bar = '<div class="macrobar' + (opts.large ? ' macrobar--lg' : '') + '" ' +
       (opts.hidden ? 'aria-hidden="true"' : 'role="img" aria-label="' + label + '"') + '>' +
       seg('carbs') + seg('protein') + seg('fat') + '</div>';
     if (!opts.legend) return bar;
     return bar + '<div class="macro-legend" aria-hidden="true">' +
-      '<span><i class="dot--carbs"></i>Karbohidrat <b>' + Math.round(s.carbs) + '%</b></span>' +
-      '<span><i class="dot--protein"></i>Protein <b>' + Math.round(s.protein) + '%</b></span>' +
-      '<span><i class="dot--fat"></i>Lemak <b>' + Math.round(s.fat) + '%</b></span></div>';
+      '<span><i class="dot--carbs"></i>' + H.t('Karbohidrat') + ' <b>' + Math.round(s.carbs) + '%</b></span>' +
+      '<span><i class="dot--protein"></i>' + H.t('Protein') + ' <b>' + Math.round(s.protein) + '%</b></span>' +
+      '<span><i class="dot--fat"></i>' + H.t('Lemak') + ' <b>' + Math.round(s.fat) + '%</b></span></div>';
   };
 
+  /** ' lang="id"' when an English page shows a name still in Indonesian (untranslated dish name) */
+  function idLangAttr(name, original) {
+    return H.lang === 'en' && original != null && name === original ? ' lang="id"' : '';
+  }
+  H.i18n.idLangAttr = idLangAttr;
   /** food tile (link to detail) */
   H.ui.foodTile = function (f) {
     var n = H.nutrients(f, f.portion.grams);
     return '<a class="tile" href="makanan.html?id=' + encodeURIComponent(f.id) + '">' +
       '<span class="eyebrow tile__cat">' + H.esc(H.categoryLabel(f.category)) + '</span>' +
-      '<span class="tile__name">' + H.esc(f.name) + '</span>' +
-      '<span class="tile__energy"><span class="num tile__kcal">' + H.fmt(n.kcal) + '</span><span class="tile__unit">kkal</span></span>' +
-      '<span class="tile__portion">per ' + H.escNb(H.portionText(f)) + '</span>' +
+      '<span class="tile__name"' + idLangAttr(f.name, f.nameId) + '>' + H.esc(f.name) + '</span>' +
+      '<span class="tile__energy"><span class="num tile__kcal">' + H.fmt(n.kcal) + '</span><span class="tile__unit">' + H.t('kkal') + '</span></span>' +
+      '<span class="tile__portion">' + H.t('per {portion}', { portion: H.escNb(H.portionText(f)) }) + '</span>' +
       H.ui.macroBar(n, { hidden: true }) + '</a>';
   };
 
@@ -699,24 +1000,26 @@
     var kcal = r.perServing ? r.perServing.kcal : null;
     kcal = kcal == null || kcal === '' ? null : Number(kcal);
     if (kcal != null && !(isFinite(kcal) && kcal >= 0)) kcal = null;
-    var meta = [r.region, r.difficulty].filter(function (v) { return v && typeof v !== 'object'; }).map(H.esc).join(' · ');
+    // difficulty is an Indonesian id ("Sedang"): only its label is translated
+    var diff = r.difficulty && typeof r.difficulty !== 'object' ? H.t(String(r.difficulty)) : r.difficulty;
+    var meta = [r.region, diff].filter(function (v) { return v && typeof v !== 'object'; }).map(H.esc).join(' · ');
     return '<a class="rcard" href="masak.html?id=' + encodeURIComponent(r.id) + '">' +
       '<div class="rcard__media">' + H.ui.recipeMedia(r) + '</div>' +
       '<div class="rcard__body">' +
       (meta ? '<span class="eyebrow">' + meta + '</span>' : '') +
-      '<h3 class="rcard__title">' + H.esc(r.title) + '</h3>' +
+      '<h3 class="rcard__title"' + idLangAttr(r.title, r.titleId) + '>' + H.esc(r.title) + '</h3>' +
       hint +
       (r.blurb ? '<p class="rcard__blurb">' + H.esc(r.blurb) + '</p>' : '') +
       '<div class="rcard__meta">' +
       (mins ? '<span>' + H.ui.icon('clock') + H.fmtMinutes(mins) + '</span>' : '') +
-      (serv ? '<span>' + H.ui.icon('users') + H.fmt(serv) + ' porsi</span>' : '') +
-      (kcal != null ? '<span>' + H.ui.icon('flame') + H.fmt(kcal) + ' kkal/porsi</span>' : '') +
+      (serv ? '<span>' + H.ui.icon('users') + H.t('{n} porsi', { n: H.fmt(serv) }) + '</span>' : '') +
+      (kcal != null ? '<span>' + H.ui.icon('flame') + H.t('{n} kkal/porsi', { n: H.fmt(kcal) }) + '</span>' : '') +
       '</div></div></a>';
   };
 
   /**
    * "Informasi Nilai Gizi" label.
-   * n: nutrients; opts: {name, serving, level (heading level, default 2), sticker, target, id}
+   * n: nutrients; opts: {name, nameLang ("id" for a dish name left in Indonesian), serving, level (heading level, default 2), sticker, target, id}
    */
   H.ui.nutritionLabel = function (n, opts) {
     opts = opts || {};
@@ -724,25 +1027,27 @@
     var lvl = opts.level || 2;
     function pct(v, ref) { return v == null || !ref ? '' : Math.round((v / ref) * 100) + '%'; }
     function row(label, val, unit, p, sub) {
+      label = H.t(label);
       return '<div class="nlabel__row' + (sub ? ' nlabel__row--sub' : '') + '"><span>' + (sub ? label : '<b>' + label + '</b>') + ' ' +
-        (val == null ? '<span class="nlabel__na" aria-hidden="true">–</span><span class="visually-hidden">tidak ada data</span>' : (unit === 'mg' ? H.fmt(val) : H.fmtG(val)) + ' ' + unit) +
-        '</span><span>' + (p ? '<span class="visually-hidden">AKG </span>' + p : '') + '</span></div>';
+        (val == null ? '<span class="nlabel__na" aria-hidden="true">–</span><span class="visually-hidden">' + H.t('tidak ada data') + '</span>' : (unit === 'mg' ? H.fmt(val) : H.fmtG(val)) + ' ' + unit) +
+        '</span><span>' + (p ? '<span class="visually-hidden">' + H.t('AKG') + ' </span>' + p : '') + '</span></div>';
     }
+    var kkal = H.t('kkal');
     var foot = t.personal
-      ? '*Persen AKG berdasarkan target energimu, ' + H.fmt(t.kcal) + ' kkal per hari, dari <a href="kalkulator.html">Kalkulator</a>.'
+      ? H.t('*Persen AKG berdasarkan target energimu, {kcal} kkal per hari, dari <a href="kalkulator.html">Kalkulator</a>.', { kcal: H.fmt(t.kcal) })
       : H.esc(H.REF.footnote);
     return '<section class="nlabel' + (opts.sticker ? ' nlabel--sticker' : '') + '"' + (opts.id ? ' id="' + opts.id + '"' : '') +
-      ' aria-label="Informasi nilai gizi' + (opts.name ? ' ' + H.esc(opts.name) : '') + '">' +
-      '<h' + lvl + ' class="nlabel__title">Informasi Nilai Gizi</h' + lvl + '>' +
-      (opts.name ? '<p class="nlabel__name">' + H.esc(opts.name) + '</p>' : '') +
-      '<div class="nlabel__serving"><span>Takaran saji</span><span>' + H.escNb(opts.serving || '') + '</span></div>' +
+      ' aria-label="' + (opts.name ? H.t('Informasi nilai gizi {name}', { name: H.esc(opts.name) }) : H.t('Informasi nilai gizi')) + '">' +
+      '<h' + lvl + ' class="nlabel__title">' + H.t('Informasi Nilai Gizi') + '</h' + lvl + '>' +
+      (opts.name ? '<p class="nlabel__name"' + (opts.nameLang ? ' lang="' + H.esc(opts.nameLang) + '"' : '') + '>' + H.esc(opts.name) + '</p>' : '') +
+      '<div class="nlabel__serving"><span>' + H.t('Takaran saji') + '</span><span>' + H.escNb(opts.serving || '') + '</span></div>' +
       '<div class="nlabel__rule"></div>' +
-      '<p class="nlabel__caps">Jumlah per sajian</p>' +
-      '<div class="nlabel__energy"><span class="nlabel__energy-label">Energi total</span>' +
-      '<span class="nlabel__energy-val"><span class="num">' + H.fmt(n.kcal) + '</span> kkal</span></div>' +
-      '<div class="nlabel__sub"><span>Energi dari lemak</span><span>' + H.fmt((n.fat || 0) * 9) + ' kkal</span></div>' +
+      '<p class="nlabel__caps">' + H.t('Jumlah per sajian') + '</p>' +
+      '<div class="nlabel__energy"><span class="nlabel__energy-label">' + H.t('Energi total') + '</span>' +
+      '<span class="nlabel__energy-val"><span class="num">' + H.fmt(n.kcal) + '</span> ' + kkal + '</span></div>' +
+      '<div class="nlabel__sub"><span>' + H.t('Energi dari lemak') + '</span><span>' + H.fmt((n.fat || 0) * 9) + ' ' + kkal + '</span></div>' +
       '<div class="nlabel__rule nlabel__rule--mid"></div>' +
-      '<div class="nlabel__akg" aria-hidden="true">% AKG*</div>' +
+      '<div class="nlabel__akg" aria-hidden="true">' + H.t('% AKG*') + '</div>' +
       row('Lemak total', n.fat, 'g', pct(n.fat, t.fat)) +
       row('Protein', n.protein, 'g', pct(n.protein, t.protein)) +
       row('Karbohidrat total', n.carbs, 'g', pct(n.carbs, t.carbs)) +
@@ -822,7 +1127,7 @@
       var x = document.createElement('button');
       x.type = 'button';
       x.className = 'toast__close';
-      x.setAttribute('aria-label', 'Tutup');
+      x.setAttribute('aria-label', H.t('Tutup'));
       x.innerHTML = H.ui.icon('x');
       x.addEventListener('click', function () { giveBackFocus(); close(); });
       el.appendChild(x);
@@ -874,7 +1179,7 @@
     list.className = 'listbox';
     list.id = id + '-list';
     list.setAttribute('role', 'listbox');
-    list.setAttribute('aria-label', opts.label || 'Saran pencarian');
+    list.setAttribute('aria-label', opts.label || H.t('Saran pencarian'));
     list.hidden = true;
     wrap.appendChild(list);
     var live = document.createElement('div');
@@ -882,11 +1187,11 @@
     live.setAttribute('aria-live', 'polite');
     wrap.appendChild(live);
     // announce once typing pauses, not on every keystroke; the arrow-key hint only once per focus
-    var hinted = false;
+    var hinted = false, HINT = H.t('Gunakan panah atas dan bawah untuk memilih.');
     var say = H.debounce(function (t) {
       if (live.textContent === t) return;
       live.textContent = t;
-      if (t.indexOf('panah') > -1) hinted = true;
+      if (t.indexOf(HINT) > -1) hinted = true;
     }, 500);
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-autocomplete', 'list');
@@ -908,13 +1213,13 @@
       items = opts.search(q) || [];
       active = -1;
       if (!items.length) {
-        list.innerHTML = '<li class="listbox__empty" role="presentation">' + (opts.empty ? opts.empty(q) : 'Tidak ada hasil untuk “' + H.esc(q) + '”.') + '</li>';
-        say('Tidak ada hasil.');
+        list.innerHTML = '<li class="listbox__empty" role="presentation">' + (opts.empty ? opts.empty(q) : H.t('Tidak ada hasil untuk “{q}”.', { q: H.esc(q) })) + '</li>';
+        say(H.t('Tidak ada hasil.'));
       } else {
         list.innerHTML = items.map(function (it, i) {
           return '<li class="listbox__opt" role="option" id="' + list.id + '-' + i + '" aria-selected="false" data-i="' + i + '">' + opts.render(it, q) + '</li>';
         }).join('');
-        say(items.length + ' saran tersedia.' + (hinted ? '' : ' Gunakan panah atas dan bawah untuk memilih.'));
+        say(H.t('{n} saran tersedia.', { n: items.length }) + (hinted ? '' : ' ' + HINT));
       }
       setOpen(true);
     }
@@ -955,12 +1260,16 @@
     return { refresh: update, close: function () { setOpen(false); } };
   };
 
-  /** standard food suggestion row for comboboxes */
+  /** standard food suggestion row for comboboxes; English also shows the Indonesian name when it differs */
   H.ui.foodOption = function (f, q) {
     var n = H.nutrients(f, f.portion.grams);
-    return '<span><span class="listbox__name">' + H.highlight(f.name, q) + '</span><br><span class="listbox__meta">' +
-      H.esc(H.categoryLabel(f.category)) + ' · ' + H.esc(H.portionText(f)) + '</span></span>' +
-      '<span class="listbox__kcal"><b>' + H.fmt(n.kcal) + '</b>kkal</span>';
+    var orig = H.lang === 'en' && f.nameId && H.norm(f.nameId) !== H.norm(f.name) && H.norm(f.name).indexOf(H.norm(f.nameId)) < 0
+      ? '<span lang="id">' + H.highlight(f.nameId, q) + '</span> · ' : '';
+    return '<span><span class="listbox__name"' + idLangAttr(f.name, f.nameId) + '>' + H.highlight(f.name, q) + '</span><br><span class="listbox__meta">' +
+      // English: the longer meta line (it also carries the Indonesian name) must not wrap inside "(300 g)";
+      // Indonesian keeps its plain spaces so its markup stays as it was
+      orig + H.esc(H.categoryLabel(f.category)) + ' · ' + (H.lang === 'en' ? H.escNb : H.esc)(H.portionText(f)) + '</span></span>' +
+      '<span class="listbox__kcal"><b>' + H.fmt(n.kcal) + '</b>' + H.t('kkal') + '</span>';
   };
 
   /* ----- Add-to-journal dialog ----- */
@@ -983,35 +1292,40 @@
     var dayKey = opts.dayKey || H.journal.key();
     var isToday = dayKey === H.journal.key();
     var name = food ? food.name : recipe.title;
-    /** "1 piring" → "2 piring", "10 tusuk" → "20 tusuk", "½ buah" → "1 buah"; no leading number → "2 porsi" */
+    /** "1 piring" → "2 piring", "10 tusuk" → "20 tusuk", "½ buah" → "1 buah"; no leading number → "2 porsi".
+        English: "1 bowl" → "2 bowls", "1 medium piece + broth" → "2 medium pieces + broth" */
     function doubleLabel(l) {
       var m = /^(½|\d+)\s+(.*)$/.exec(l);
-      return m ? (m[1] === '½' ? '1' : String(Number(m[1]) * 2)) + ' ' + m[2] : '2 porsi';
+      if (!m) return H.t('2 porsi');
+      var rest = m[2];
+      if (H.lang === 'en' && m[1] === '1') rest = H.i18n.pluralizeHead(rest);
+      return (m[1] === '½' ? '1' : String(Number(m[1]) * 2)) + ' ' + rest;
     }
     // a text field, not type=number: "1.000" must read as one thousand (H.parseAmount), not as 1
     var amountField = food
-      ? '<div class="field"><label class="field__label" for="atj-grams">Jumlah<span class="visually-hidden"> dalam ' + (unit === 'ml' ? 'mililiter' : 'gram') + '</span></label>' +
+      ? '<div class="field"><label class="field__label" for="atj-grams">' + H.t('Jumlah') + '<span class="visually-hidden"> ' + (unit === 'ml' ? H.t('dalam mililiter') : H.t('dalam gram')) + '</span></label>' +
         '<div class="cluster" style="--cluster-gap:.5rem">' +
         '<button type="button" class="chip" data-g="' + food.portion.grams + '">' + H.esc(food.portion.label) + '</button>' +
         '<button type="button" class="chip" data-g="' + food.portion.grams * 2 + '">' + H.esc(doubleLabel(food.portion.label)) + '</button>' +
         '<button type="button" class="chip" data-g="100">100 ' + unit + '</button></div>' +
         '<div class="input-unit"><input class="input" id="atj-grams" type="text" inputmode="numeric" autocomplete="off" value="' + Math.round(opts.grams || food.portion.grams) + '" required><span class="input-unit__u" aria-hidden="true">' + unit + '</span></div></div>'
-      : '<div class="field"><span class="field__label" id="atj-serv-l">Jumlah porsi</span>' +
-        '<div class="stepper" role="group" aria-labelledby="atj-serv-l"><button type="button" data-s="-0.5" aria-label="Kurangi setengah porsi">' + H.ui.icon('minus') + '</button>' +
+      : '<div class="field"><span class="field__label" id="atj-serv-l">' + H.t('Jumlah porsi') + '</span>' +
+        '<div class="stepper" role="group" aria-labelledby="atj-serv-l"><button type="button" data-s="-0.5" aria-label="' + H.t('Kurangi setengah porsi') + '">' + H.ui.icon('minus') + '</button>' +
         '<output id="atj-serv" class="stepper__value" aria-live="polite">' + H.fmtQty(opts.servings || 1) + '</output>' +
-        '<button type="button" data-s="0.5" aria-label="Tambah setengah porsi">' + H.ui.icon('plus') + '</button></div></div>';
+        '<button type="button" data-s="0.5" aria-label="' + H.t('Tambah setengah porsi') + '">' + H.ui.icon('plus') + '</button></div></div>';
+    var nameOrig = food ? food.nameId : recipe.titleId;
     dlg.innerHTML = '<form method="dialog" class="atj">' +
-      '<div class="sheet__head"><div><p class="eyebrow" id="atj-eyebrow">Tambah ke jurnal' + (isToday ? ' hari ini' : '') + '</p>' +
-      '<h2 class="title" id="atj-title" style="font-size:1.5rem;margin-top:.25rem">' + H.esc(name) + '</h2></div>' +
-      '<button type="button" class="icon-btn" data-close aria-label="Tutup">' + H.ui.icon('x') + '</button></div>' +
+      '<div class="sheet__head"><div><p class="eyebrow" id="atj-eyebrow">' + (isToday ? H.t('Tambah ke jurnal hari ini') : H.t('Tambah ke jurnal')) + '</p>' +
+      '<h2 class="title" id="atj-title" style="font-size:1.5rem;margin-top:.25rem"' + idLangAttr(name, nameOrig) + '>' + H.esc(name) + '</h2></div>' +
+      '<button type="button" class="icon-btn" data-close aria-label="' + H.t('Tutup') + '">' + H.ui.icon('x') + '</button></div>' +
       '<div class="sheet__body">' + amountField +
-      '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="field__label" style="margin-bottom:.4rem">Waktu makan</legend><div class="seg seg--block">' +
+      '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="field__label" style="margin-bottom:.4rem">' + H.t('Waktu makan') + '</legend><div class="seg seg--block">' +
       H.MEALS.map(function (m) {
         return '<input type="radio" name="atj-meal" id="atj-m-' + m.id + '" value="' + m.id + '"' + (m.id === meal ? ' checked' : '') + '><label for="atj-m-' + m.id + '">' + m.label + '</label>';
       }).join('') + '</div></fieldset>' +
-      '<p class="note" style="align-items:center"><span>Energi: <strong class="tnum" id="atj-kcal"></strong></span></p>' +
-      '</div><div class="sheet__foot"><button type="button" class="btn btn--ghost" data-close>Batal</button>' +
-      '<button type="submit" class="btn btn--primary">' + H.ui.icon('plus') + 'Tambah ke jurnal</button></div></form>';
+      '<p class="note" style="align-items:center"><span>' + H.t('Energi:') + ' <strong class="tnum" id="atj-kcal"></strong></span></p>' +
+      '</div><div class="sheet__foot"><button type="button" class="btn btn--ghost" data-close>' + H.t('Batal') + '</button>' +
+      '<button type="submit" class="btn btn--primary">' + H.ui.icon('plus') + H.t('Tambah ke jurnal') + '</button></div></form>';
 
     var servings = opts.servings || 1;
     var gramsInput = H.$('#atj-grams', dlg);
@@ -1022,7 +1336,7 @@
       }
       return recipe.perServing.kcal * servings;
     }
-    function refresh() { H.$('#atj-kcal', dlg).textContent = H.fmt(kcal()) + ' kkal'; }
+    function refresh() { H.$('#atj-kcal', dlg).textContent = H.fmt(kcal()) + ' ' + H.t('kkal'); }
     refresh();
     if (gramsInput) {
       gramsInput.addEventListener('input', refresh);
@@ -1057,10 +1371,10 @@
       // storage refused the write: say so and keep the sheet open, no success toast
       if (!entry) { H.ui.toast(H.STORE_FAIL, { timeout: 7000 }); return; }
       dlg.close();
-      H.ui.toast(name + ' ditambahkan ke ' + H.mealLabel(mealSel).toLowerCase() + '.', {
+      H.ui.toast(H.t('{name} ditambahkan ke {meal}.', { name: name, meal: H.mealLabel(mealSel).toLowerCase() }), {
         actions: [
-          { label: 'Batalkan', onClick: function () { H.journal.remove(dayKey, entry.id); H.ui.toast('Dibatalkan.'); } },
-          { label: 'Buka jurnal', href: 'jurnal.html' + (isToday ? '' : '?d=' + dayKey) }
+          { label: H.t('Batalkan'), onClick: function () { H.journal.remove(dayKey, entry.id); H.ui.toast(H.t('Dibatalkan.')); } },
+          { label: H.t('Buka jurnal'), href: 'jurnal.html' + (isToday ? '' : '?d=' + dayKey) }
         ]
       });
       if (opts.onAdded) opts.onAdded(entry);
@@ -1075,23 +1389,39 @@
   /* Chrome: header, footer, today chip, menu, shortcuts                  */
   /* ------------------------------------------------------------------ */
   var NAV = [['kalori', 'kalori.html', 'Kalori'], ['resep', 'resep.html', 'Resep'], ['kalkulator', 'kalkulator.html', 'Kalkulator'], ['jurnal', 'jurnal.html', 'Jurnal']];
+  /** the other language: the header switch goes there */
+  function otherLang() { return H.lang === 'en' ? 'id' : 'en'; }
+  /** "Bahasa Indonesia · English": both languages, each named in its own language; the current one is marked */
+  function langOptions(cls) {
+    return H.LANGS.map(function (l) {
+      return '<button type="button" class="' + cls + '" data-lang-to="' + l.id + '" lang="' + l.id + '"' +
+        (l.id === H.lang ? ' aria-current="true"' : '') + '>' + l.name + '</button>';
+    }).join(cls === 'site-footer__lang-opt' ? '<span aria-hidden="true"> · </span>' : '');
+  }
   function headerHTML(page) {
     var active = { makanan: 'kalori', masak: 'resep' }[page] || page;
-    return '<a class="skip-link" href="#main">Langsung ke konten</a>' +
+    var cur = H.LANGS.filter(function (l) { return l.id === H.lang; })[0];
+    // visible text is the current language's code; the name says the language and what a press does
+    var langLabel = H.lang === 'en' ? H.t('English (EN). Ganti ke Bahasa Indonesia') : 'Bahasa Indonesia (ID). Ganti ke English';
+    return '<a class="skip-link" href="#main">' + H.t('Langsung ke konten') + '</a>' +
       '<header class="site-header"><div class="wrap site-header__bar">' +
-      '<a class="brand" href="index.html" aria-label="Hi!Cal versi 2, beranda"><span class="brand__hi">Hi!</span>Cal<span class="brand__v" aria-hidden="true">v2</span></a>' +
-      '<nav class="nav" id="site-nav" aria-label="Utama"><ul class="nav__list">' +
+      '<a class="brand" href="index.html" aria-label="' + H.t('Hi!Cal versi 2, beranda') + '"><span class="brand__hi">Hi!</span>Cal<span class="brand__v" aria-hidden="true">v2</span></a>' +
+      '<nav class="nav" id="site-nav" aria-label="' + H.t('Utama') + '"><ul class="nav__list">' +
       NAV.map(function (n) {
         // detail pages (makanan, masak) mark their section, not themselves, as current
         var cur = n[0] === page ? ' aria-current="page"' : n[0] === active ? ' aria-current="true"' : '';
-        return '<li><a class="nav__link" href="' + n[1] + '"' + cur + '>' + n[2] + '</a></li>';
-      }).join('') + '</ul></nav>' +
+        return '<li><a class="nav__link" href="' + n[1] + '"' + cur + '>' + H.t(n[2]) + '</a></li>';
+      }).join('') + '</ul>' +
+      // phones: the open menu also offers both languages by name
+      '<div class="nav__lang" role="group" aria-label="' + H.t('Bahasa') + '">' + H.ui.icon('globe', 'nav__lang-icon') + langOptions('nav__lang-opt') + '</div></nav>' +
       '<div class="header-actions">' +
       '<a class="today-chip" href="jurnal.html" data-today-chip>' + H.ui.icon('flame') +
-      '<span class="today-chip__label">Hari ini</span><span class="today-chip__val"><span class="tnum" data-today-kcal>0</span>' +
-      '<span class="today-chip__unit">&nbsp;kkal</span></span><span class="today-chip__fill" aria-hidden="true"></span></a>' +
+      '<span class="today-chip__label">' + H.t('Hari ini') + '</span><span class="today-chip__val"><span class="tnum" data-today-kcal>0</span>' +
+      '<span class="today-chip__unit">&nbsp;' + H.t('kkal') + '</span></span><span class="today-chip__fill" aria-hidden="true"></span></a>' +
+      '<button class="icon-btn lang-btn" type="button" data-lang-to="' + otherLang() + '" aria-label="' + langLabel + '" title="' + langLabel + '">' +
+      H.ui.icon('globe') + '<span class="lang-btn__code">' + cur.code + '</span></button>' +
       '<button class="icon-btn" type="button" data-theme-toggle></button>' +
-      '<button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Buka menu">' + H.ui.icon('menu') + '</button>' +
+      '<button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="' + H.t('Buka menu') + '">' + H.ui.icon('menu') + '</button>' +
       '</div></div></header>';
   }
   /** hasSearch: the page has a [data-hc-search] field, the only place the "/" shortcut works */
@@ -1099,19 +1429,20 @@
     return '<footer class="site-footer"><div class="wrap">' +
       '<div class="site-footer__grid">' +
       '<div><a class="brand" href="index.html"><span class="brand__hi">Hi!</span>Cal<span class="brand__v">v2</span></a>' +
-      '<p class="site-footer__note">Kalori makanan Indonesia, resep rumahan, dan jurnal makan harian. Semua data tersimpan di peramban kamu sendiri.</p>' +
+      '<p class="site-footer__note">' + H.t('Kalori makanan Indonesia, resep rumahan, dan jurnal makan harian. Semua data tersimpan di peramban kamu sendiri.') + '</p>' +
       (H.REF.disclaimer ? '<p class="site-footer__note">' + H.esc(H.REF.disclaimer) + '</p>' : '') + '</div>' +
-      '<div><h2>Jelajahi</h2><ul>' +
-      '<li><a href="kalori.html">Kalori makanan</a></li><li><a href="resep.html">Resep</a></li>' +
-      '<li><a href="kalkulator.html">Kalkulator kebutuhan</a></li><li><a href="jurnal.html">Jurnal makan</a></li></ul></div>' +
-      '<div><h2>Sumber data</h2><ul>' +
-      '<li><a href="https://www.panganku.org/" rel="noopener">TKPI Kemenkes RI</a></li>' +
+      '<div><h2>' + H.t('Jelajahi') + '</h2><ul>' +
+      '<li><a href="kalori.html">' + H.t('Kalori makanan') + '</a></li><li><a href="resep.html">' + H.t('Resep') + '</a></li>' +
+      '<li><a href="kalkulator.html">' + H.t('Kalkulator kebutuhan') + '</a></li><li><a href="jurnal.html">' + H.t('Jurnal makan') + '</a></li></ul></div>' +
+      '<div><h2>' + H.t('Sumber data') + '</h2><ul>' +
+      '<li><a href="https://www.panganku.org/" rel="noopener">' + H.t('TKPI Kemenkes RI') + '</a></li>' +
       '<li><a href="https://fdc.nal.usda.gov/" rel="noopener">USDA FoodData Central</a></li>' +
-      '<li>Label kemasan &amp; FatSecret (sebagian kecil)</li>' +
-      '<li><a href="https://standarpangan.pom.go.id/" rel="noopener">Acuan Label Gizi BPOM</a></li>' +
-      '<li><a href="../index.html">Hi!Cal versi lama</a></li></ul></div>' +
-      '</div><div class="site-footer__base"><span>© ' + new Date().getFullYear() + ' Hi!Cal · Angka gizi adalah perkiraan.</span>' +
-      (hasSearch ? '<span class="site-footer__hint">Tekan <span class="kbd">/</span> untuk mencari</span>' : '') + '</div></div></footer>';
+      '<li>' + H.t('Label kemasan &amp; FatSecret (sebagian kecil)') + '</li>' +
+      '<li><a href="https://standarpangan.pom.go.id/" rel="noopener">' + H.t('Acuan Label Gizi BPOM') + '</a></li></ul></div>' +
+      '</div><div class="site-footer__base"><span>' + H.t('© {year} Hi!Cal · Angka gizi adalah perkiraan.', { year: new Date().getFullYear() }) + '</span>' +
+      (hasSearch ? '<span class="site-footer__hint">' + H.t('Tekan {key} untuk mencari', { key: '<span class="kbd">/</span>' }) + '</span>' : '') +
+      '<span class="site-footer__lang" role="group" aria-label="' + H.t('Bahasa') + '">' + langOptions('site-footer__lang-opt') + '</span>' +
+      '</div></div></footer>';
   }
   function updateTodayChip() {
     var chip = H.$('[data-today-chip]');
@@ -1124,7 +1455,9 @@
     chip.classList.toggle('is-over', tot > target);
     // starts with the visible text ("Hari ini 1.151 kkal", or "1.151 kkal" on phones) so speech commands match
     // without a saved profile 2.150 is the label reference, "acuan" as on every page, not a personal target
-    chip.setAttribute('aria-label', 'Hari ini ' + H.fmt(tot) + ' kkal dari ' + (tg.personal ? 'target ' : 'acuan ') + H.fmt(target) + ' kkal, buka jurnal');
+    chip.setAttribute('aria-label', tg.personal
+      ? H.t('Hari ini {total} kkal dari target {target} kkal, buka jurnal', { total: H.fmt(tot), target: H.fmt(target) })
+      : H.t('Hari ini {total} kkal dari acuan {target} kkal, buka jurnal', { total: H.fmt(tot), target: H.fmt(target) }));
   }
   function mountChrome() {
     var page = document.body.dataset.page || '';
@@ -1144,7 +1477,7 @@
       var setMenu = function (open) {
         nav.classList.toggle('is-open', open);
         menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        menuBtn.setAttribute('aria-label', open ? 'Tutup menu' : 'Buka menu');
+        menuBtn.setAttribute('aria-label', open ? H.t('Tutup menu') : H.t('Buka menu'));
         menuBtn.innerHTML = H.ui.icon(open ? 'x' : 'menu');
       };
       menuBtn.addEventListener('click', function () {
@@ -1173,8 +1506,19 @@
       window.addEventListener('pagehide', function () { if (nav.classList.contains('is-open')) setMenu(false); });
     }
 
+    // language switches (header, phone menu, footer): remember the choice and reload this page
+    H.$$('[data-lang-to]').forEach(function (b) {
+      b.addEventListener('click', function () { if (b.dataset.langTo !== H.lang) H.i18n.setLang(b.dataset.langTo); });
+    });
+
     updateTodayChip();
-    window.addEventListener('pageshow', function (e) { if (e.persisted) { applyStoredTheme(); updateTodayChip(); } });
+    window.addEventListener('pageshow', function (e) {
+      if (!e.persisted) return;
+      // back from a page where the language was switched: show this one in the chosen language too
+      var l = H.store.get('lang');
+      if ((l === 'id' || l === 'en') && l !== H.lang) { H.i18n.setLang(l); return; }
+      applyStoredTheme(); updateTodayChip();
+    });
     document.addEventListener('hical:journal', updateTodayChip);
     document.addEventListener('hical:profile', updateTodayChip);
 
@@ -1191,5 +1535,8 @@
     });
   }
 
+  // static markup is translated now, before the page script runs (core.js is deferred, so the DOM is parsed)
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyStatic);
+  else applyStatic();
   document.addEventListener('DOMContentLoaded', mountChrome);
 })();

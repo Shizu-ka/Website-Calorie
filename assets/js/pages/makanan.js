@@ -5,8 +5,9 @@
 
   var MIN_G = 1;
   var MAX_G = H.LIMITS.grams;   // the same limit as the add-to-journal sheet and the jurnal editor
+  /* every string goes through H.t: the key is the exact Indonesian text (English in i18n/en-makanan.js) */
   var MACRO_NAMES = { carbs: 'karbohidrat', protein: 'protein', fat: 'lemak' };
-  /* alt text describes what is actually in each photo */
+  /* alt text describes what is actually in each photo (H.t at render time) */
   var ALT = {
     'ayam-bakar': 'Sepiring ayam bakar kecap yang mengilap, dengan irisan jeruk nipis, tomat ceri, dan daun peterseli',
     'gado-gado': 'Sepiring gado-gado: sayuran rebus, tahu, telur, dan kerupuk yang disiram saus kacang',
@@ -23,7 +24,21 @@
   /* ------------------------------------------------------------------ */
   function num(v) { var n = Number(v); return isFinite(n) ? n : NaN; }
   function lcFirst(s) { s = String(s || ''); return s.charAt(0).toLowerCase() + s.slice(1); }
-  function unitWord() { return S.unit === 'ml' ? 'mililiter' : 'gram'; }
+  /** a food name inside a sentence: lower-case first letter, except English names that open with a proper
+      adjective ("Indonesian fried chicken") or an acronym */
+  function lcName(s) {
+    s = String(s || '');
+    if (H.lang === 'en' && (/^(Indonesian|Chinese|Javanese|Balinese|Sundanese|Padang|Betawi|Manado|Thai|Japanese|Korean|Indian|American|English|French|Italian)\b/.test(s) || /^.[A-Z]/.test(s))) return s;
+    return lcFirst(s);
+  }
+  /** escaped food name; an English page marks a name still in Indonesian with lang="id" */
+  function nameHTML(f, lower) {
+    var n = lower ? lcName(f.name) : f.name, a = H.i18n.idLangAttr(f.name, f.nameId);
+    return a ? '<span' + a + '>' + H.esc(n) + '</span>' : H.esc(n);
+  }
+  var KK = H.t('kkal');
+  /** "{n} gram" / "{n} mililiter" for the slider's aria-valuetext (English: "1 gram", "80 grams") */
+  function unitWords(n) { return H.t(S.unit === 'ml' ? '{n} mililiter' : '{n} gram', { n: n }); }
   function portionKcal(f) {
     var k = num(f && f.per100 && f.per100.kcal), g = num(f && f.portion && f.portion.grams);
     return k >= 0 && g > 0 ? (k * g) / 100 : NaN;
@@ -37,24 +52,33 @@
     if (p < 1) return '&lt;1';
     return H.fmt(p);
   }
+  /** fmtPct for plain text (aria-label, live region): "<1" in words */
+  function pctWords(p) { return p > 0 && p < 1 ? H.t('kurang dari 1') : fmtPct(p); }
+  /** "…% dari target harianmu" / "…% dari acuan harian" */
+  function pctOfDay(pct, t) { return H.t(t.personal ? '{pct}% dari target harianmu' : '{pct}% dari acuan harian', { pct: pct }); }
+  /* burn times: the big display ("29 menit", "1 jam 25 menit") and the spoken text; English shows
+     "29 min" / "1 h 25 min" in display type and says "29 minutes" / "1 hour 25 minutes" */
+  function minPart(n, html) { return H.t('{num} menit', { n: n, num: html ? '<span class="num">' + n + '</span>' : n }, html ? 'tampil' : null); }
+  function hourPart(n, html) { return H.t('{num} jam', { n: n, num: html ? '<span class="num">' + n + '</span>' : n }, html ? 'tampil' : null); }
   function minutesHTML(m) {
-    if (!(m > 0)) return '<span class="num">0</span> menit';
-    if (m < 1) return '<span class="num">&lt;1</span> menit';
+    if (!(m > 0)) return minPart(0, true);
+    if (m < 1) return H.t('{num} menit', { n: m, num: '<span class="num">&lt;1</span>' }, 'tampil');
     m = Math.round(m);
-    if (m < 60) return '<span class="num">' + m + '</span> menit';
+    if (m < 60) return minPart(m, true);
     var h = Math.floor(m / 60), r = m % 60;
-    return '<span class="num">' + h + '</span> jam' + (r ? ' <span class="num">' + r + '</span> menit' : '');
+    return hourPart(h, true) + (r ? ' ' + minPart(r, true) : '');
   }
   function minutesText(m) {
-    if (!(m > 0)) return '0 menit';
-    if (m < 1) return 'kurang dari 1 menit';
+    if (!(m > 0)) return minPart(0);
+    if (m < 1) return H.t('kurang dari 1 menit');
     m = Math.round(m);
-    if (m < 60) return m + ' menit';
+    if (m < 60) return minPart(m);
     var h = Math.floor(m / 60), r = m % 60;
-    return h + ' jam' + (r ? ' ' + r + ' menit' : '');
+    return hourPart(h) + (r ? ' ' + minPart(r) : '');
   }
-  function gText(v, unit) { return v == null ? naHTML() : (unit === 'mg' || unit === 'kkal' ? H.fmt(v) : H.fmtG(v)) + ' ' + unit; }
-  function naHTML() { return '<span aria-hidden="true">–</span><span class="visually-hidden">tidak ada data</span>'; }
+  function unitText(unit) { return unit === 'kkal' ? KK : unit; }
+  function gText(v, unit) { return v == null ? naHTML() : (unit === 'mg' || unit === 'kkal' ? H.fmt(v) : H.fmtG(v)) + ' ' + unitText(unit); }
+  function naHTML() { return '<span aria-hidden="true">–</span><span class="visually-hidden">' + H.t('tidak ada data') + '</span>'; }
   /** a number and its unit ("116 kkal", "60 kg") that never wrap apart in a sentence */
   function nb(n, unit) { return n + '&nbsp;' + unit; }
   /* "1 potong", "60 g", "½ porsi": no line break between a number and the word after it (core helper) */
@@ -80,17 +104,17 @@
   /* not found                                                           */
   /* ------------------------------------------------------------------ */
   function notFound(main, id) {
-    H.setTitle(id ? 'Makanan tidak ditemukan' : 'Pilih makanan');
+    H.setTitle(H.t(id ? 'Makanan tidak ditemukan' : 'Pilih makanan'));
     H.ui.notFound(main, id ? {
-      title: 'Makanan ini tidak ada di Hi!Cal',
-      text: 'Kami tidak menemukan makanan dari tautan ini. Mungkin alamatnya salah ketik atau sudah berubah. Cari makanannya dari daftar kalori.',
+      title: H.t('Makanan ini tidak ada di Hi!Cal'),
+      text: H.t('Kami tidak menemukan makanan dari tautan ini. Mungkin alamatnya salah ketik atau sudah berubah. Cari makanannya dari daftar kalori.'),
       href: 'kalori.html',
-      linkText: 'Lihat semua makanan'
+      linkText: H.t('Lihat semua makanan')
     } : {
-      title: 'Belum ada makanan yang dipilih',
-      text: 'Pilih makanan dari daftar kalori untuk melihat label gizi dan takarannya.',
+      title: H.t('Belum ada makanan yang dipilih'),
+      text: H.t('Pilih makanan dari daftar kalori untuk melihat label gizi dan takarannya.'),
       href: 'kalori.html',
-      linkText: 'Lihat semua makanan'
+      linkText: H.t('Lihat semua makanan')
     });
   }
 
@@ -98,36 +122,50 @@
   /* head: crumbs, name, photo, source                                   */
   /* ------------------------------------------------------------------ */
   function renderHead() {
-    var f = S.food, cat = H.categoryLabel(f.category);
+    var f = S.food, cat = H.categoryLabel(f.category), idName = H.i18n.idLangAttr(f.name, f.nameId);
     H.$('[data-crumbs]').innerHTML =
-      '<a href="kalori.html">Kalori</a><span aria-hidden="true">›</span>' +
+      '<a href="kalori.html">' + H.t('Kalori') + '</a><span aria-hidden="true">›</span>' +
       '<a href="kalori.html?kat=' + encodeURIComponent(f.category) + '">' + H.esc(cat) + '</a><span aria-hidden="true">›</span>' +
-      '<span aria-current="page">' + H.esc(f.name) + '</span>';
+      '<span aria-current="page"' + idName + '>' + H.esc(f.name) + '</span>';
     H.$('[data-cat]').textContent = cat;
-    H.$('[data-name]').textContent = f.name;
+    var h1 = H.$('[data-name]');
+    h1.textContent = f.name;
+    if (idName) h1.setAttribute('lang', 'id');
+    // English: the Indonesian name is what the dish is called on a menu or at a warung, so it stays in view
+    if (H.lang === 'en' && f.nameId && H.norm(f.nameId) !== H.norm(f.name) && H.norm(f.name).indexOf(H.norm(f.nameId)) < 0) {
+      var alt = document.createElement('p');
+      alt.className = 'fd-idname';
+      alt.innerHTML = H.t('Dalam bahasa Indonesia: {name}', { name: '<span lang="id">' + H.esc(f.nameId) + '</span>' });
+      h1.insertAdjacentElement('afterend', alt);
+    }
     var blurb = H.$('[data-blurb]');
     // textContent keeps it safe; the no-break space keeps "116 kkal." from leaving "kkal." alone on a line
     if (f.blurb) blurb.textContent = f.blurb.replace(NB_RE, '$1 '); else blurb.hidden = true;
 
     var media = H.$('[data-media]');
     if (f.image && H.ui.hasImage(f.image)) {
-      media.innerHTML = H.ui.picture(f.image, ALT[f.image] || f.name, { eager: true });
+      media.innerHTML = H.ui.picture(f.image, ALT[f.image] ? H.t(ALT[f.image]) : f.name, { eager: true });
       media.hidden = false;
     }
 
     var src = H.$('[data-source]');
-    var conf = f.confidence ? ' · tingkat keyakinan: ' + H.esc(f.confidence) : '';
+    // the confidence level is a data id ("tinggi", "sedang", "rendah"): only its label is translated
+    var conf = f.confidence ? ' · ' + H.t('tingkat keyakinan: {level}', { level: H.esc(H.t(f.confidence, null, 'keyakinan')) }) : '';
     if (f.source || f.sourceUrl) {
-      var label = escNb(f.source || 'lihat sumber'); // "(±180 g setelah dimasak)" keeps its number and unit together
-      src.innerHTML = 'Sumber: ' + (f.sourceUrl ? '<a href="' + H.esc(f.sourceUrl) + '" rel="noopener">' + label + '</a>' : label) + conf +
-        '. Angka gizi adalah perkiraan.';
+      var label = escNb(f.source || H.t('lihat sumber')); // "(±180 g setelah dimasak)" keeps its number and unit together
+      src.innerHTML = H.t('Sumber: {source}{conf}. Angka gizi adalah perkiraan.', {
+        source: f.sourceUrl ? '<a href="' + H.esc(f.sourceUrl) + '" rel="noopener">' + label + '</a>' : label,
+        conf: conf
+      });
     } else {
-      src.textContent = 'Angka gizi adalah perkiraan.';
+      src.textContent = H.t('Angka gizi adalah perkiraan.');
     }
 
     var meta = H.$('meta[name="description"]');
     if (meta) {
-      meta.setAttribute('content', f.name + ': ' + H.fmt(portionKcal(f)) + ' kkal per ' + H.portionText(f) + '. ' + (f.blurb || ''));
+      meta.setAttribute('content', H.t('{name}: {kcal} kkal per {portion}. {blurb}', {
+        name: f.name, kcal: H.fmt(portionKcal(f)), portion: H.portionText(f), blurb: f.blurb || ''
+      }));
     }
   }
 
@@ -138,8 +176,8 @@
     var g = S.portionG, seen = {}, out = [];
     [
       { g: g, label: S.food.portion.label, count: true },
-      { g: Math.max(MIN_G, Math.round(g / 2)), label: '½ porsi', count: true },
-      { g: Math.round(g * 2), label: '2 porsi', count: true },
+      { g: Math.max(MIN_G, Math.round(g / 2)), label: H.t('½ porsi'), count: true },
+      { g: Math.round(g * 2), label: H.t('2 porsi'), count: true },
       { g: 100, label: '100 ' + S.unit, count: false }
     ].forEach(function (p) {
       if (p.g < MIN_G || p.g > MAX_G || seen[p.g]) return;
@@ -186,12 +224,12 @@
       "1.000" is one thousand, "2,5" is two and a half */
   function parseAmount() {
     var u = S.unit, raw = String(el.gInput.value || '').trim(), max = H.fmt(MAX_G) + ' ' + u;
-    if (!raw) return { error: 'Jumlahnya belum diisi. Isi angka antara 1 dan ' + max + '.' };
+    if (!raw) return { error: H.t('Jumlahnya belum diisi. Isi angka antara 1 dan {max}.', { max: max }) };
     var neg = /^[-−]/.test(raw);   // "-5": say it is too little rather than "not a number"
     var v = H.parseAmount(neg ? raw.slice(1) : raw);
-    if (!isFinite(v)) return { error: 'Isi dengan angka saja, misalnya ' + S.portionG + '.' };
-    if (neg || v < MIN_G) return { error: 'Terlalu sedikit. Isi paling sedikit 1 ' + u + '.' };
-    if (v > MAX_G) return { error: 'Terlalu banyak. Isi paling banyak ' + max + '.' };
+    if (!isFinite(v)) return { error: H.t('Isi dengan angka saja, misalnya {n}.', { n: S.portionG }) };
+    if (neg || v < MIN_G) return { error: H.t('Terlalu sedikit. Isi paling sedikit 1 {unit}.', { unit: u }) };
+    if (v > MAX_G) return { error: H.t('Terlalu banyak. Isi paling banyak {max}.', { max: max }) };
     return { grams: Math.max(MIN_G, Math.round(v)) };
   }
 
@@ -212,8 +250,8 @@
     // the field went invalid after the last good value (e.g. "500" → "5000"): the error message speaks instead
     if (el.gInput.getAttribute('aria-invalid') === 'true') return;
     var pct = S.target.kcal ? (S.n.kcal / S.target.kcal) * 100 : 0;
-    el.portionLive.textContent = 'Energi ' + H.fmt(S.grams) + ' ' + S.unit + ': ' + H.fmt(S.n.kcal) + ' kkal, ' +
-      fmtPct(pct).replace('&lt;', 'kurang dari ') + '% dari ' + (S.target.personal ? 'target harianmu' : 'acuan harian');
+    el.portionLive.textContent = H.t('Energi {amount}:', { amount: H.fmt(S.grams) + ' ' + S.unit }) + ' ' + H.fmt(S.n.kcal) + ' ' + KK + ', ' +
+      pctOfDay(pctWords(pct), S.target);
   }, 700);
 
   /** single entry point for every change of amount. source: 'input' | 'range' | 'preset' | 'init' */
@@ -222,7 +260,7 @@
     if (source !== 'input') { el.gInput.value = String(g); hideError(); }
     if (source !== 'range') fitSlider();
     el.range.value = String(g);
-    el.range.setAttribute('aria-valuetext', H.fmt(g) + ' ' + unitWord());
+    el.range.setAttribute('aria-valuetext', unitWords(H.fmt(g)));
     // a new amount is a new "what if": the day panel stops treating this portion as already logged
     if (source !== 'init') S.addedId = null;
     renderAmount();
@@ -261,9 +299,9 @@
     S.n = H.nutrients(S.food, S.grams);
     syncPresets();
     var pct = S.target.kcal ? (S.n.kcal / S.target.kcal) * 100 : 0;
-    el.out.innerHTML = '<span class="visually-hidden">Energi ' + H.fmt(S.grams) + ' ' + S.unit + ': </span>' +
-      '<span class="num">' + H.fmt(S.n.kcal) + '</span> kkal' +
-      '<span class="visually-hidden">, ' + fmtPct(pct) + '% dari ' + (S.target.personal ? 'target harianmu' : 'acuan harian') + '</span>';
+    el.out.innerHTML = '<span class="visually-hidden">' + H.t('Energi {amount}:', { amount: H.fmt(S.grams) + ' ' + S.unit }) + ' </span>' +
+      '<span class="num">' + H.fmt(S.n.kcal) + '</span> ' + KK +
+      '<span class="visually-hidden">, ' + pctOfDay(fmtPct(pct), S.target) + '</span>';
     renderLabel();
     renderDay();
     renderBurn();
@@ -273,6 +311,7 @@
   function renderLabel() {
     el.label.innerHTML = H.ui.nutritionLabel(S.n, {
       name: S.food.name,
+      nameLang: H.i18n.idLangAttr(S.food.name, S.food.nameId) ? 'id' : null,
       serving: H.portionText(S.food, S.grams),
       level: 2,
       target: S.target
@@ -287,25 +326,28 @@
     var html = '<div class="fd-day__main">' +
       '<p class="fd-day__pct"><span class="num">' + fmtPct(pct) + '</span><span class="fd-day__pct-u">%</span></p>' +
       '<div class="fd-day__body">' +
-      '<p class="fd-day__text"><b class="tnum">' + nb(H.fmt(kcal), 'kkal') + '</b> dari ' +
-      (t.personal ? 'target harianmu' : 'acuan harian') + ' <b class="tnum">' + nb(H.fmt(t.kcal), 'kkal') + '</b></p>' +
-      '<div class="meter' + (over ? ' is-over' : '') + '" role="img" aria-label="Porsi ini ' + fmtPct(pct).replace('&lt;', 'kurang dari ') + '% dari ' + H.fmt(t.kcal) + ' kkal" style="--value:' + Math.min(100, pct).toFixed(1) + '%"><span class="meter__fill"></span></div>' +
-      (over ? '<p class="fd-day__over small">Porsi ini lebih besar dari ' + (t.personal ? 'targetmu' : 'acuan') + ' untuk satu hari penuh.</p>' : '') +
+      '<p class="fd-day__text">' + H.t(t.personal ? '{kcal} dari target harianmu {target}' : '{kcal} dari acuan harian {target}', {
+        kcal: '<b class="tnum">' + nb(H.fmt(kcal), KK) + '</b>', target: '<b class="tnum">' + nb(H.fmt(t.kcal), KK) + '</b>'
+      }) + '</p>' +
+      '<div class="meter' + (over ? ' is-over' : '') + '" role="img" aria-label="' + H.t('Porsi ini {pct}% dari {kcal} kkal', { pct: pctWords(pct), kcal: H.fmt(t.kcal) }) + '" style="--value:' + Math.min(100, pct).toFixed(1) + '%"><span class="meter__fill"></span></div>' +
+      (over ? '<p class="fd-day__over small">' + H.t(t.personal ? 'Porsi ini lebih besar dari targetmu untuk satu hari penuh.' : 'Porsi ini lebih besar dari acuan untuk satu hari penuh.') + '</p>' : '') +
       '</div></div>';
     // right after "Tambah ke jurnal" the journal total already holds this portion: don't add it twice
     var logged = false;
     try { logged = !!S.addedId && H.journal.day().some(function (e) { return e.id === S.addedId; }); } catch (e) { logged = false; }
     if (logged) {
-      html += '<p class="fd-day__today">Sudah masuk jurnal. Total hari ini sekarang <b class="tnum">' + nb(H.fmt(today), 'kkal') + '</b> (' +
-        fmtPct((today / t.kcal) * 100) + '%).</p>';
+      html += '<p class="fd-day__today">' + H.t('Sudah masuk jurnal. Total hari ini sekarang {total} ({pct}%).', {
+        total: '<b class="tnum">' + nb(H.fmt(today), KK) + '</b>', pct: fmtPct((today / t.kcal) * 100)
+      }) + '</p>';
     } else if (today > 0) {
       var total = today + kcal;
-      html += '<p class="fd-day__today">Hari ini kamu sudah mencatat <b class="tnum">' + nb(H.fmt(today), 'kkal') + '</b> di jurnal. ' +
-        'Ditambah porsi ini, totalnya jadi <b class="tnum">' + nb(H.fmt(total), 'kkal') + '</b> (' + fmtPct((total / t.kcal) * 100) + '%).</p>';
+      html += '<p class="fd-day__today">' + H.t('Hari ini kamu sudah mencatat {today} di jurnal. Ditambah porsi ini, totalnya jadi {total} ({pct}%).', {
+        today: '<b class="tnum">' + nb(H.fmt(today), KK) + '</b>', total: '<b class="tnum">' + nb(H.fmt(total), KK) + '</b>', pct: fmtPct((total / t.kcal) * 100)
+      }) + '</p>';
     }
     html += '<p class="fd-day__ref small">' + (t.personal
-      ? 'Persentase ini memakai targetmu dari Kalkulator, ' + nb(H.fmt(t.kcal), 'kkal') + ' per hari. <a href="kalkulator.html">Ubah target</a>'
-      : 'Angka ' + nb(H.fmt(t.kcal), 'kkal') + ' adalah acuan label gizi untuk orang dewasa pada umumnya. Kebutuhanmu bisa lebih tinggi atau lebih rendah. <a href="kalkulator.html">Hitung kebutuhanmu</a>') +
+      ? H.t('Persentase ini memakai targetmu dari Kalkulator, {kcal} per hari.', { kcal: nb(H.fmt(t.kcal), KK) }) + ' <a href="kalkulator.html">' + H.t('Ubah target') + '</a>'
+      : H.t('Angka {kcal} adalah acuan label gizi untuk orang dewasa pada umumnya. Kebutuhanmu bisa lebih tinggi atau lebih rendah.', { kcal: nb(H.fmt(t.kcal), KK) }) + ' <a href="kalkulator.html">' + H.t('Hitung kebutuhanmu') + '</a>') +
       '</p>';
     el.day.innerHTML = html;
   }
@@ -313,9 +355,11 @@
   function renderBurn() {
     var kcal = S.n.kcal || 0, w = S.weight;
     var acts = (H.REF.activities || []).filter(function (a) { return a && num(a.met) > 0 && a.label; });
-    el.burnIntro.innerHTML = 'Perkiraan lama aktivitas yang memakai energi sebanyak <b class="tnum">' + nb(H.fmt(kcal), 'kkal') + '</b>, ' +
-      (w.personal ? 'dihitung dengan berat badanmu, ' + nb(H.fmt(w.kg, 1), 'kg') + ', dari Kalkulator.'
-        : 'dihitung dengan berat badan ' + nb(H.fmt(w.kg), 'kg') + '. <a href="kalkulator.html">Hitung kebutuhanmu</a> supaya hitungannya memakai berat badanmu sendiri.');
+    var amount = '<b class="tnum">' + nb(H.fmt(kcal), KK) + '</b>';
+    el.burnIntro.innerHTML = w.personal
+      ? H.t('Perkiraan lama aktivitas yang memakai energi sebanyak {kcal}, dihitung dengan berat badanmu, {kg}, dari Kalkulator.', { kcal: amount, kg: nb(H.fmt(w.kg, 1), 'kg') })
+      : H.t('Perkiraan lama aktivitas yang memakai energi sebanyak {kcal}, dihitung dengan berat badan {kg}.', { kcal: amount, kg: nb(H.fmt(w.kg), 'kg') }) + ' ' +
+        H.t('{link} supaya hitungannya memakai berat badanmu sendiri.', { link: '<a href="kalkulator.html">' + H.t('Hitung kebutuhanmu') + '</a>' });
     el.burn.innerHTML = acts.map(function (a) {
       var m = H.calc.burnMinutes(kcal, num(a.met), w.kg);
       return '<li class="fd-burn__item"><p class="fd-burn__time" aria-hidden="true">' + minutesHTML(m) + '</p>' +
@@ -323,9 +367,8 @@
     }).join('');
     el.burn.hidden = !acts.length;
     var met = H.REF.sources && H.REF.sources.met;
-    el.burnNote.innerHTML = H.ui.icon('info') + '<p>Ini hanya gambaran seberapa besar energinya, bukan ajakan untuk “menebus” makanan dengan olahraga. ' +
-      'Tubuhmu tetap memakai energi sepanjang hari, bahkan saat istirahat.' +
-      (met && met.url ? ' Nilai MET dari <a href="' + H.esc(met.url) + '" rel="noopener">' + H.esc(met.label) + '</a>.' : '') + '</p>';
+    el.burnNote.innerHTML = H.ui.icon('info') + '<p>' + H.t('Ini hanya gambaran seberapa besar energinya, bukan ajakan untuk “menebus” makanan dengan olahraga. Tubuhmu tetap memakai energi sepanjang hari, bahkan saat istirahat.') +
+      (met && met.url ? ' ' + H.t('Nilai MET dari {source}.', { source: '<a href="' + H.esc(met.url) + '" rel="noopener">' + H.esc(met.label) + '</a>' }) : '') + '</p>';
   }
 
   /* ------------------------------------------------------------------ */
@@ -336,17 +379,20 @@
     var ranked = ['carbs', 'protein', 'fat'].map(function (k) { return { k: k, v: share[k] }; })
       .sort(function (a, b) { return b.v - a.v; });
     var top = ranked[0], second = ranked[1], text;
-    if (!(top.v > 0)) text = 'Makanan ini hampir tidak mengandung energi dari karbohidrat, protein, atau lemak.';
-    else if (top.v - second.v < 6) text = 'Energinya terbagi hampir rata antara ' + MACRO_NAMES[top.k] + ' (' + Math.round(top.v) + '%) dan ' + MACRO_NAMES[second.k] + ' (' + Math.round(second.v) + '%).';
-    else if (Math.round(top.v) >= 100) text = 'Seluruh energinya berasal dari ' + MACRO_NAMES[top.k] + '.';
-    else if (top.v >= 90) text = 'Hampir seluruh energinya berasal dari ' + MACRO_NAMES[top.k] + ' (' + Math.round(top.v) + '%).';
-    else if (top.v >= 50) text = 'Sebagian besar energinya berasal dari ' + MACRO_NAMES[top.k] + ' (' + Math.round(top.v) + '%).';
-    else text = 'Energinya paling banyak berasal dari ' + MACRO_NAMES[top.k] + ' (' + Math.round(top.v) + '%), disusul ' + MACRO_NAMES[second.k] + ' (' + Math.round(second.v) + '%).';
+    function mac(x) { return H.t(MACRO_NAMES[x.k]); }
+    function pc(x) { return Math.round(x.v); }
+    // a drink reads "This drink …" in English; Indonesian keeps one sentence for both
+    if (!(top.v > 0)) text = H.t('Makanan ini hampir tidak mengandung energi dari karbohidrat, protein, atau lemak.', null, S.food.category === 'minuman' ? 'minuman' : null);
+    else if (top.v - second.v < 6) text = H.t('Energinya terbagi hampir rata antara {a} ({pa}%) dan {b} ({pb}%).', { a: mac(top), pa: pc(top), b: mac(second), pb: pc(second) });
+    else if (Math.round(top.v) >= 100) text = H.t('Seluruh energinya berasal dari {a}.', { a: mac(top) });
+    else if (top.v >= 90) text = H.t('Hampir seluruh energinya berasal dari {a} ({pa}%).', { a: mac(top), pa: pc(top) });
+    else if (top.v >= 50) text = H.t('Sebagian besar energinya berasal dari {a} ({pa}%).', { a: mac(top), pa: pc(top) });
+    else text = H.t('Energinya paling banyak berasal dari {a} ({pa}%), disusul {b} ({pb}%).', { a: mac(top), pa: pc(top), b: mac(second), pb: pc(second) });
     H.$('[data-mix-text]').textContent = text;
     H.$('[data-mix]').innerHTML = H.ui.macroBar(p, { large: true, legend: true }) +
-      '<p class="fd-mix__how small">Dihitung dari ' + nb(4, 'kkal') + ' per gram karbohidrat dan protein, serta ' + nb(9, 'kkal') + ' per gram lemak.</p>';
+      '<p class="fd-mix__how small">' + H.t('Dihitung dari {a} per gram karbohidrat dan protein, serta {b} per gram lemak.', { a: nb(4, KK), b: nb(9, KK) }) + '</p>';
 
-    H.$('[data-facts-title]').textContent = 'Per 100 ' + S.unit;
+    H.$('[data-facts-title]').textContent = H.t('Per 100 {unit}', { unit: S.unit });
     // macros in the same order as the bar and legend right above: karbohidrat, protein, lemak
     var rows = [
       ['Energi', p.kcal, 'kkal', true],
@@ -362,16 +408,16 @@
       var v = r[1] == null || !isFinite(Number(r[1])) ? null : Number(r[1]);
       if (v == null) missing = true;
       var val = v == null ? naHTML()
-        : r[3] ? '<span class="num">' + H.fmt(v) + '</span> ' + r[2]
+        : r[3] ? '<span class="num">' + H.fmt(v) + '</span> ' + unitText(r[2])
           : (r[2] === 'mg' ? H.fmt(v) : H.fmtG(v)) + ' ' + r[2];
-      return '<div' + (r[3] ? ' class="fd-fact--kcal"' : '') + '><dt class="eyebrow">' + r[0] + '</dt><dd>' + val + '</dd></div>';
+      return '<div' + (r[3] ? ' class="fd-fact--kcal"' : '') + '><dt class="eyebrow">' + H.t(r[0]) + '</dt><dd>' + val + '</dd></div>';
     }).join('');
     var note = H.$('[data-facts-note]');
     if (missing && !note) {
       note = document.createElement('p');
       note.className = 'fd-facts__note small';
       note.setAttribute('data-facts-note', '');
-      note.textContent = 'Tanda – berarti sumber data belum mencantumkan nilainya.';
+      note.textContent = H.t('Tanda – berarti sumber data belum mencantumkan nilainya.');
       H.$('[data-facts]').insertAdjacentElement('afterend', note);
     }
   }
@@ -394,8 +440,8 @@
     var list = suggestions();
     el.cmpTry.hidden = !list.length || !!S.vs;
     if (!list.length) return;
-    el.cmpTry.innerHTML = '<span>Coba bandingkan dengan:</span>' + list.map(function (f) {
-      return '<button type="button" class="chip" data-vs="' + H.esc(f.id) + '">' + H.esc(f.name) + '</button>';
+    el.cmpTry.innerHTML = '<span>' + H.t('Coba bandingkan dengan:') + '</span>' + list.map(function (f) {
+      return '<button type="button" class="chip" data-vs="' + H.esc(f.id) + '"' + H.i18n.idLangAttr(f.name, f.nameId) + '>' + H.esc(f.name) + '</button>';
     }).join('');
   }
 
@@ -403,12 +449,19 @@
     S.vs = f && f.id !== S.food.id && validFood(f) ? f : null;
     H.setParams({ vs: S.vs ? S.vs.id : null });
     renderCompare();
-    el.cmpLive.textContent = S.vs ? 'Perbandingan dengan ' + S.vs.name + ' ditampilkan.' : 'Perbandingan dihapus.';
+    el.cmpLive.textContent = S.vs ? H.t('Perbandingan dengan {name} ditampilkan.', { name: S.vs.name }) : H.t('Perbandingan dihapus.');
   }
 
   function hundredLabel() {
     var a = S.unit, b = S.vs ? H.unitOf(S.vs) : a;
-    return 'Per 100 ' + (a === b ? a : 'g/ml');
+    return H.t('Per 100 {unit}', { unit: a === b ? a : 'g/ml' });
+  }
+
+  /** "Lihat detail nasi putih": .link-arrow is a flex box, so a name inside its own span (lang="id")
+      would split the label into separate flex items; English keeps the label in one span */
+  function moreLabel(o) {
+    var t = H.t('Lihat detail {name}', { name: nameHTML(o, true) });
+    return H.lang === 'en' ? '<span>' + t + '</span>' : t;
   }
 
   function renderCompare() {
@@ -418,15 +471,15 @@
     el.cmp.hidden = false;
     el.cmp.innerHTML =
       '<div class="fd-cmp__bar">' +
-      '<div class="seg fd-cmp__mode" role="radiogroup" aria-label="Bandingkan per">' +
-      '<input type="radio" name="fd-mode" id="fd-mode-porsi" value="porsi"' + (S.mode === 'porsi' ? ' checked' : '') + '><label for="fd-mode-porsi">Per porsi</label>' +
+      '<div class="seg fd-cmp__mode" role="radiogroup" aria-label="' + H.t('Bandingkan per') + '">' +
+      '<input type="radio" name="fd-mode" id="fd-mode-porsi" value="porsi"' + (S.mode === 'porsi' ? ' checked' : '') + '><label for="fd-mode-porsi">' + H.t('Per porsi') + '</label>' +
       '<input type="radio" name="fd-mode" id="fd-mode-100" value="100"' + (S.mode === '100' ? ' checked' : '') + '><label for="fd-mode-100">' + hundredLabel() + '</label>' +
       '</div>' +
-      '<button type="button" class="btn btn--ghost btn--sm fd-cmp__clear" data-cmp-clear>' + H.ui.icon('x') + 'Hapus perbandingan</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm fd-cmp__clear" data-cmp-clear>' + H.ui.icon('x') + H.t('Hapus perbandingan') + '</button>' +
       '</div>' +
       '<p class="fd-cmp__sum" data-cmp-sum></p>' +
       '<div data-cmp-table></div>' +
-      '<a class="link-arrow fd-cmp__more" href="makanan.html?id=' + encodeURIComponent(o.id) + '">Lihat detail ' + H.esc(lcFirst(o.name)) + ' ' + arrow() + '</a>';
+      '<a class="link-arrow fd-cmp__more" href="makanan.html?id=' + encodeURIComponent(o.id) + '">' + moreLabel(o) + ' ' + arrow() + '</a>';
     renderCompareTable();
   }
 
@@ -434,9 +487,15 @@
     if (d == null || isNaN(d)) return naHTML();
     var a = Math.abs(d);
     var tiny = unit === 'kkal' ? a < 0.5 : a < 0.05;
-    if (tiny) return '<span class="fd-diff">sama</span>';
+    if (tiny) return '<span class="fd-diff">' + H.t('sama') + '</span>';
     // the number never breaks; on a narrow screen the unit may drop under it instead of overflowing the card
-    return '<span class="fd-diff"><span class="fd-nw">' + (d > 0 ? '+' : '−') + (unit === 'kkal' ? H.fmt(a) : H.fmtG(a)) + '</span> ' + unit + '</span>';
+    return '<span class="fd-diff"><span class="fd-nw">' + (d > 0 ? '+' : '−') + (unit === 'kkal' ? H.fmt(a) : H.fmtG(a)) + '</span> ' + unitText(unit) + '</span>';
+  }
+  /** H.portionText without nested brackets: "1 medium piece, 60 g", or just "37 g" for a custom amount */
+  function servFlat(food, grams) {
+    var g = grams == null ? food.portion.grams : grams;
+    if (grams != null && grams !== food.portion.grams) return H.fmt(g) + ' ' + H.unitOf(food);
+    return food.portion.label + ', ' + H.fmt(g) + ' ' + H.unitOf(food);
   }
   function renderCompareTable() {
     if (!S.vs || !el.cmp || el.cmp.hidden) return;
@@ -456,32 +515,42 @@
     }
     // same macro order as the composition bar: karbohidrat, protein, lemak
     var rows = [
-      ['Energi', 'kcal', 'kkal', 'energy'],
-      ['<span class="fd-long">Karbohidrat</span><span class="fd-short" aria-hidden="true">Karbo</span>', 'carbs', 'g', 'carbs'],
-      ['Protein', 'protein', 'g', 'protein'],
-      ['Lemak', 'fat', 'g', 'fat']
+      [H.t('Energi'), 'kcal', 'kkal', 'energy'],
+      ['<span class="fd-long">' + H.t('Karbohidrat') + '</span><span class="fd-short" aria-hidden="true">' + H.t('Karbo') + '</span>', 'carbs', 'g', 'carbs'],
+      [H.t('Protein'), 'protein', 'g', 'protein'],
+      [H.t('Lemak'), 'fat', 'g', 'fat']
     ];
 
     var d = (b.kcal || 0) - (a.kcal || 0);
-    var lead = per100 ? 'Per 100&nbsp;' + (H.unitOf(f) === H.unitOf(o) ? H.unitOf(f) : 'g/ml') + ', ' + H.esc(lcFirst(o.name))
-      : H.esc(o.name) + ' ' + escNb(lcFirst(bServ));
-    var against = per100 ? H.esc(lcFirst(f.name)) : H.esc(lcFirst(f.name)) + ' ' + escNb(lcFirst(aServ));
-    sum.innerHTML = Math.abs(d) < 0.5
-      ? lead + ' punya energi yang hampir sama dengan ' + against + '.'
-      : lead + ' punya energi <b>' + nb(H.fmt(Math.abs(d)), 'kkal') + ' lebih ' + (d > 0 ? 'banyak' : 'sedikit') + '</b> daripada ' + against + '.';
+    // one sentence per case, so English can order it its own way ("Steamed white rice, 1 plate (150 g), has …")
+    var sv = {
+      unit: H.unitOf(f) === H.unitOf(o) ? H.unitOf(f) : 'g/ml',
+      B: nameHTML(o), b: nameHTML(o, true), a: nameHTML(f, true),
+      bServ: escNb(lcFirst(bServ)), aServ: escNb(lcFirst(aServ)),
+      // English puts the serving in brackets after the name, so its own "(60 g)" becomes ", 60 g"
+      bP: escNb(lcFirst(servFlat(o))), aP: escNb(lcFirst(servFlat(f, S.grams))),
+      diff: nb(H.fmt(Math.abs(d)), KK)
+    };
+    sum.innerHTML = H.t(per100
+      ? (Math.abs(d) < 0.5 ? 'Per 100&nbsp;{unit}, {b} punya energi yang hampir sama dengan {a}.'
+        : d > 0 ? 'Per 100&nbsp;{unit}, {b} punya energi <b>{diff} lebih banyak</b> daripada {a}.'
+          : 'Per 100&nbsp;{unit}, {b} punya energi <b>{diff} lebih sedikit</b> daripada {a}.')
+      : (Math.abs(d) < 0.5 ? '{B} {bServ} punya energi yang hampir sama dengan {a} {aServ}.'
+        : d > 0 ? '{B} {bServ} punya energi <b>{diff} lebih banyak</b> daripada {a} {aServ}.'
+          : '{B} {bServ} punya energi <b>{diff} lebih sedikit</b> daripada {a} {aServ}.'), sv);
 
     host.innerHTML = '<table class="fd-table"><colgroup><col class="fd-table__c1"><col><col><col></colgroup>' +
-      '<caption class="visually-hidden">Perbandingan ' + H.esc(f.name) + ' dan ' + H.esc(o.name) + ', ' + (per100 ? hundredLabel().toLowerCase() : 'per porsi') + '</caption>' +
-      '<thead><tr><th scope="col"><span class="visually-hidden">Zat gizi</span></th>' +
-      '<th scope="col">' + H.esc(f.name) + servHTML(aServ, aShort) + '</th>' +
-      '<th scope="col">' + H.esc(o.name) + servHTML(bServ, bShort) + '</th>' +
-      '<th scope="col">Selisih</th></tr></thead><tbody>' +
+      '<caption class="visually-hidden">' + H.t('Perbandingan {a} dan {b}, {per}', { a: nameHTML(f), b: nameHTML(o), aL: sv.a, bL: sv.b, per: per100 ? hundredLabel().toLowerCase() : H.t('per porsi') }) + '</caption>' +
+      '<thead><tr><th scope="col"><span class="visually-hidden">' + H.t('Zat gizi') + '</span></th>' +
+      '<th scope="col">' + nameHTML(f) + servHTML(aServ, aShort) + '</th>' +
+      '<th scope="col">' + nameHTML(o) + servHTML(bServ, bShort) + '</th>' +
+      '<th scope="col">' + H.t('Selisih') + '</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var va = a[r[1]], vb = b[r[1]];
         var max = Math.max(va || 0, vb || 0) || 1;
         function cell(v) {
           var txt = r[3] === 'energy' && v != null
-            ? '<span class="num">' + H.fmt(v) + '</span> <span class="fd-table__u">kkal</span>'
+            ? '<span class="num">' + H.fmt(v) + '</span> <span class="fd-table__u">' + KK + '</span>'
             : gText(v, r[2]);
           return '<td><span class="fd-table__v' + (r[3] === 'energy' ? ' fd-table__v--big' : '') + '">' + txt + '</span>' +
             '<span class="fd-table__bar fd-table__bar--' + r[3] + '" aria-hidden="true"><i style="width:' + (v == null || !(v > 0) ? 0 : Math.max(2, (v / max) * 100)).toFixed(1) + '%"></i></span></td>';
@@ -489,15 +558,14 @@
         return '<tr><th scope="row">' + r[0] + '</th>' + cell(va) + cell(vb) +
           '<td class="fd-table__diff">' + (va == null || vb == null ? naHTML() : diffHTML(vb - va, r[2])) + '</td></tr>';
       }).join('') + '</tbody></table>' +
-      '<p class="fd-table__key small">Selisih = ' + H.esc(lcFirst(o.name)) + ' dikurangi ' + H.esc(lcFirst(f.name)) +
-      '. Tanda + berarti ' + H.esc(lcFirst(o.name)) + ' lebih banyak, tanda − berarti lebih sedikit.</p>';
+      '<p class="fd-table__key small">' + H.t('Selisih = {b} dikurangi {a}. Tanda + berarti {b} lebih banyak, tanda − berarti lebih sedikit.', { b: nameHTML(o, true), a: nameHTML(f, true) }) + '</p>';
   }
 
   function bindCompare() {
     var cb;
     var hidCurrent = false;
     cb = H.ui.combobox(el.vsInput, {
-      label: 'Saran makanan pembanding',
+      label: H.t('Saran makanan pembanding'),
       search: function (q) {
         var res = H.searchFoods(q, { limit: 9 }).map(function (r) { return r.item; });
         hidCurrent = res.some(function (f) { return f.id === S.food.id; });
@@ -506,8 +574,8 @@
       render: H.ui.foodOption,
       empty: function (q) {
         return hidCurrent
-          ? 'Itu makanan yang sedang kamu lihat. Coba cari makanan lain, misalnya “nasi” atau “tempe”.'
-          : 'Belum ada “' + H.esc(q) + '” di database. Coba nama lain, misalnya “nasi” atau “tempe”.';
+          ? H.t('Itu makanan yang sedang kamu lihat. Coba cari makanan lain, misalnya “nasi” atau “tempe”.')
+          : H.t('Belum ada “{q}” di database. Coba nama lain, misalnya “nasi” atau “tempe”.', { q: H.esc(q) });
       },
       onPick: function (f) {
         setVs(f);
@@ -558,16 +626,16 @@
     var g = r.perServing && num(r.perServing.grams);
     var meta = [];
     if (total > 0) meta.push('<span>' + H.ui.icon('clock') + escNb(H.fmtMinutes(total)) + '</span>');
-    if (num(r.servings) > 0) meta.push('<span>' + H.ui.icon('users') + nb(H.fmt(r.servings), 'porsi') + '</span>');
-    if (kcal >= 0) meta.push('<span>' + H.ui.icon('flame') + nb(H.fmt(kcal), 'kkal/porsi') + (g > 0 ? ' (±&nbsp;' + nb(H.fmt(g), 'g') + ')' : '') + '</span>');
+    if (num(r.servings) > 0) meta.push('<span>' + H.ui.icon('users') + nb(H.fmt(r.servings), H.unitLabel('porsi', r.servings)) + '</span>');
+    if (kcal >= 0) meta.push('<span>' + H.ui.icon('flame') + nb(H.fmt(kcal), H.t('kkal/porsi')) + (g > 0 ? ' ' + H.t('(±&nbsp;{g})', { g: nb(H.fmt(g), 'g') }) : '') + '</span>');
     H.$('[data-recipe]').innerHTML = '<a class="fd-recipe" href="masak.html?id=' + encodeURIComponent(r.id) + '">' +
       '<div class="fd-recipe__media">' + H.ui.recipeMedia(r, { alt: '' }) + '</div>' +
       '<div class="fd-recipe__body">' +
-      '<p class="eyebrow">Resep Hi!Cal' + (r.region ? ' · ' + H.esc(r.region) : '') + '</p>' +
-      '<p class="fd-recipe__title">' + H.esc(r.title) + '</p>' +
+      '<p class="eyebrow">' + H.t('Resep Hi!Cal') + (r.region ? ' · ' + H.esc(r.region) : '') + '</p>' +
+      '<p class="fd-recipe__title"' + H.i18n.idLangAttr(r.title, r.titleId) + '>' + H.esc(r.title) + '</p>' +
       (r.blurb ? '<p class="fd-recipe__blurb">' + H.esc(r.blurb) + '</p>' : '') +
       (meta.length ? '<p class="fd-recipe__meta">' + meta.join('') + '</p>' : '') +
-      '<span class="fd-recipe__go">Lihat resep ' + arrow() + '</span>' +
+      '<span class="fd-recipe__go">' + H.t('Lihat resep') + ' ' + arrow() + '</span>' +
       '</div></a>';
     H.$('[data-recipe-sec]').hidden = false;
   }
@@ -579,18 +647,18 @@
     }).map(function (f) {
       return { f: f, d: Math.abs(portionKcal(f) - base) };
     }).sort(function (a, b) {
-      return a.d - b.d || a.f.name.localeCompare(b.f.name, 'id');
+      return a.d - b.d || a.f.name.localeCompare(b.f.name, H.lang);
     }).slice(0, 4).map(function (x) { return x.f; });
   }
 
   function renderSimilar() {
     if (!S.similar.length) return;
     var cat = H.categoryLabel(S.food.category);
-    H.$('[data-similar-eyebrow]').textContent = 'Sesama ' + lcFirst(cat);
-    H.$('#fd-similar-title').textContent = S.food.category === 'minuman' ? 'Minuman serupa' : 'Makanan serupa';
+    H.$('[data-similar-eyebrow]').textContent = H.t('Sesama {cat}', { cat: lcFirst(cat) });
+    H.$('#fd-similar-title').textContent = H.t(S.food.category === 'minuman' ? 'Minuman serupa' : 'Makanan serupa');
     var all = H.$('[data-similar-all]');
     all.href = 'kalori.html?kat=' + encodeURIComponent(S.food.category);
-    all.firstChild.textContent = 'Lihat semua ' + lcFirst(cat) + ' ';
+    all.firstChild.textContent = H.t('Lihat semua {cat}', { cat: lcFirst(cat) }) + ' ';
     H.$('[data-similar]').innerHTML = S.similar.map(H.ui.foodTile).join('');
     H.$('[data-similar-sec]').hidden = false;
   }
@@ -646,20 +714,21 @@
     el.vsInput = H.$('#fd-vs');
 
     var isMl = S.unit === 'ml';
-    H.$('[data-g-label]').textContent = isMl ? 'Volume' : 'Berat';
-    H.$('[data-g-unit-sr]').textContent = ' dalam ' + unitWord();
-    H.$('[data-portion-hint]').textContent = 'Pilih porsi atau isi ' + (isMl ? 'volumenya' : 'beratnya') + ' sendiri. Semua angka di halaman ini ikut menyesuaikan.';
+    H.$('[data-g-label]').textContent = H.t(isMl ? 'Volume' : 'Berat');
+    H.$('[data-g-unit-sr]').textContent = ' ' + H.t(isMl ? 'dalam mililiter' : 'dalam gram');
+    H.$('[data-portion-hint]').textContent = H.t(isMl ? 'Pilih porsi atau isi volumenya sendiri. Semua angka di halaman ini ikut menyesuaikan.'
+      : 'Pilih porsi atau isi beratnya sendiri. Semua angka di halaman ini ikut menyesuaikan.');
     H.$('[data-unit]').textContent = S.unit;
-    H.$('[data-range-label]').textContent = 'Geser untuk mengubah ' + (isMl ? 'volume' : 'berat') + ' dalam ' + unitWord();
+    H.$('[data-range-label]').textContent = H.t(isMl ? 'Geser untuk mengubah volume dalam mililiter' : 'Geser untuk mengubah berat dalam gram');
     H.$('[data-range-min]').textContent = '1 ' + S.unit;
     el.range.min = String(MIN_G);
     // drinks: the compare search can still pick foods, so name both
     if (S.food.category === 'minuman') {
       var cmpTitle = H.$('#fd-cmp-title');
-      cmpTitle.textContent = 'Bandingkan dengan makanan atau minuman lain';
-      cmpTitle.nextElementSibling.textContent = 'Pilih makanan atau minuman lain untuk melihat selisih energi, karbohidrat, protein, dan lemaknya.';
-      H.$('label[for="fd-vs"]').textContent = 'Cari makanan atau minuman untuk dibandingkan';
-      el.vsInput.placeholder = 'Cari: air kelapa, susu sapi…';
+      cmpTitle.textContent = H.t('Bandingkan dengan makanan atau minuman lain');
+      cmpTitle.nextElementSibling.textContent = H.t('Pilih makanan atau minuman lain untuk melihat selisih energi, karbohidrat, protein, dan lemaknya.');
+      H.$('label[for="fd-vs"]').textContent = H.t('Cari makanan atau minuman untuk dibandingkan');
+      el.vsInput.placeholder = H.t('Cari: air kelapa, susu sapi…');
     }
 
     renderHead();

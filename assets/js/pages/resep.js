@@ -2,7 +2,9 @@
 (function () {
   'use strict';
   var H = window.HiCal;
+  var EN = !!H && H.lang === 'en';
 
+  /* ids and URL values stay Indonesian in both languages; labels go through H.t when shown */
   var LEVELS = [
     { id: '', label: 'Semua' },
     { id: 'mudah', label: 'Mudah' },
@@ -17,9 +19,12 @@
   ];
   var QUICK = 60;
   var MAX_Q = 80;
-  var EXAMPLES = ['tempe', 'santan', 'ayam'];
-  /* filler words people type around ingredients ("tempe dan tahu", "resep ayam") */
+  /* empty-state examples: words that really find recipes in the page language */
+  var EXAMPLES = EN ? ['tempeh', 'coconut milk', 'chicken'] : ['tempe', 'santan', 'ayam'];
+  /* filler words people type around ingredients ("tempe dan tahu", "resep ayam"); English search
+     also understands Indonesian words, so English adds its own fillers to the Indonesian ones */
   var STOP = { dan: 1, atau: 1, dengan: 1, yang: 1, pakai: 1, untuk: 1, resep: 1 };
+  if (EN) ['and', 'or', 'with', 'the', 'a', 'an', 'of', 'for', 'using', 'recipe', 'recipes'].forEach(function (w) { STOP[w] = 1; });
   var ALL = [];
   var state = { q: '', level: '', cepat: false, urut: 'pilihan' };
   var el = {};
@@ -42,8 +47,10 @@
   function levelOf(r) { return H.norm(r.difficulty); }
   function levelLabel(id) {
     var l = LEVELS.find(function (x) { return x.id === id; });
-    return l ? l.label : '';
+    return l ? H.t(l.label) : '';
   }
+  /** counts in the page's number format (Indonesian keeps the plain digits it always showed) */
+  function num(n) { return EN ? H.fmt(n) : String(n); }
   function eachIngredient(r, fn) {
     (Array.isArray(r.ingredientGroups) ? r.ingredientGroups : []).forEach(function (g) {
       (g && Array.isArray(g.items) ? g.items : []).forEach(function (it) { if (it && it.name) fn(it); });
@@ -62,7 +69,11 @@
   /* Why did a recipe match? Uses core's scorer (H.scoreText) so a card  */
   /* can say "Pakai: tempe" when the hit came from an ingredient.        */
   /* ------------------------------------------------------------------ */
-  /** ingredient names that explain the match, or null when the title / region / tags matched as well or better */
+  /**
+   * ingredients that explain the match ({name, alt}), or null when the title / region / tags matched as
+   * well or better. English also scores the Indonesian names (core's search finds both languages); `alt`
+   * is the Indonesian ingredient name when that is what matched ("santan" → coconut milk), else null.
+   */
   function ingredientHits(r, query) {
     var q = H.norm(query);
     if (!q) return null;
@@ -73,13 +84,22 @@
     var other = score(r.title);
     other = Math.max(other, score(r.region || '') * 0.6);
     (Array.isArray(r.tags) ? r.tags : []).forEach(function (t) { other = Math.max(other, score(t) * 0.8); });
+    if (EN) {
+      // the Indonesian title, region and tags, weighted as in core's H.searchRecipes
+      other = Math.max(other, score(r.titleId || '') * 0.96, score(r.regionId || '') * 0.6);
+      (Array.isArray(r.tagsId) ? r.tagsId : []).forEach(function (t) { other = Math.max(other, score(t) * 0.8); });
+    }
     var hits = [], seen = {}, best = 0;
     eachIngredient(r, function (it) {
-      var s = score(it.name) * 0.5;
+      var sn = score(it.name), si = EN && it.nameId && it.nameId !== it.name ? score(it.nameId) : 0;
+      var s = Math.max(sn, si) * 0.5;
       if (s <= 0) return;
+      var alt = si > sn ? it.nameId : null;
       var key = H.norm(it.name);
-      if (seen[key] != null) { hits[seen[key]].s = Math.max(hits[seen[key]].s, s); }
-      else { seen[key] = hits.length; hits.push({ name: it.name, s: s }); }
+      if (seen[key] != null) {
+        var h = hits[seen[key]];
+        if (s > h.s) { h.s = s; h.alt = alt; }
+      } else { seen[key] = hits.length; hits.push({ name: it.name, alt: alt, s: s }); }
       if (s > best) best = s;
     });
     if (!hits.length || other >= best) return null;
@@ -89,15 +109,15 @@
       .map(function (h, i) { h.i = i; return h; })
       .filter(function (h) { return h.s >= best * 0.8; })
       .sort(function (a, b) { return b.s - a.s || a.i - b.i; })
-      .map(function (h) { return h.name; });
+      .map(function (h) { return { name: h.name, alt: h.alt }; });
   }
   /** hints for a recipe found word by word ("telur tempe"): the ingredients behind each word */
   function tokenHits(r, tokens) {
     var out = [], seen = {};
     tokens.forEach(function (t) {
-      (ingredientHits(r, t) || []).forEach(function (n) {
-        var k = H.norm(n);
-        if (!seen[k]) { seen[k] = 1; out.push(n); }
+      (ingredientHits(r, t) || []).forEach(function (h) {
+        var k = H.norm(h.name);
+        if (!seen[k]) { seen[k] = 1; out.push(h); }
       });
     });
     return out.length ? out : null;
@@ -126,7 +146,9 @@
     var nq = H.norm(q);
     return ALL.filter(function (r) {
       var hay = [r.title, r.region].concat(Array.isArray(r.tags) ? r.tags : []);
-      eachIngredient(r, function (it) { hay.push(it.name); });
+      // English also searches the Indonesian title, region, tags and ingredient names
+      if (EN) hay = hay.concat([r.titleId, r.regionId], Array.isArray(r.tagsId) ? r.tagsId : []);
+      eachIngredient(r, function (it) { hay.push(it.name); if (EN && it.nameId) hay.push(it.nameId); });
       return H.norm(hay.join(' ')).indexOf(nq) > -1;
     }).map(function (r) { return { item: r, score: 1 }; });
   }
@@ -137,11 +159,27 @@
      Recipes that matched only by a typo are already dropped by core (dropFuzzy) whenever
      another recipe really contains the words. */
   var STRONG = 28;
+  /* English ingredient names put the describing words first ("thick coconut milk", "short bean
+     sprouts"), so a phrase that starts at a word inside the name is a real match. Core scores it as a
+     hit inside a word (52 × 0.5 = 26, below STRONG), which would drop Gado-gado from "coconut milk";
+     count it like a word match instead (84 × 0.5 = 42), as "santan" in "santan kental" already is.
+     Indonesian names lead with the noun, so Indonesian ranking is left as it is. */
+  var PHRASE = 42;
+  function phraseHit(r, nq) {
+    var hit = false;
+    eachIngredient(r, function (it) { if (!hit && (' ' + H.norm(it.name)).indexOf(' ' + nq) > -1) hit = true; });
+    return hit;
+  }
   function rankQuery(q) {
     var res;
     try { res = H.searchRecipes(q) || []; } catch (e) { res = plainSearch(q); }
     if (!Array.isArray(res)) res = [];
     res = res.filter(function (x) { return x && isValid(x.item); });
+    var nq = H.norm(q);
+    if (EN && nq.indexOf(' ') > -1) {
+      res.forEach(function (x) { if (x.score < PHRASE && phraseHit(x.item, nq)) x.score = PHRASE; });
+      res.sort(function (a, b) { return b.score - a.score; }); // stable: core's order among equals
+    }
     if (res.some(function (x) { return x.score >= STRONG; })) {
       res = res.filter(function (x) { return x.score >= STRONG; });
     }
@@ -173,7 +211,7 @@
       });
     });
     return Object.keys(acc || {}).map(function (k) { return { item: acc[k].item, score: acc[k].score, tokens: tokens }; })
-      .sort(function (a, b) { return b.score - a.score || String(a.item.title).localeCompare(String(b.item.title), 'id'); });
+      .sort(function (a, b) { return b.score - a.score || String(a.item.title).localeCompare(String(b.item.title), H.lang); });
   }
 
   function compute() {
@@ -211,7 +249,7 @@
         if (kb == null) return -1;
         return ka - kb || pos(a) - pos(b);
       },
-      nama: function (a, b) { return String(a.title).localeCompare(String(b.title), 'id') || pos(a) - pos(b); }
+      nama: function (a, b) { return String(a.title).localeCompare(String(b.title), H.lang) || pos(a) - pos(b); }
     }[state.urut] || null;
     if (cmp) list.sort(cmp);
     return { list: list, counts: counts, quickCount: quickCount, hints: hints };
@@ -230,9 +268,21 @@
   }
 
   function metaLine(r) {
-    return [r.region, r.difficulty].filter(function (v) { return v && typeof v !== 'object'; }).map(H.esc).join(' · ');
+    // difficulty is an Indonesian id ("Sedang"): only its label is translated, as on core's cards
+    var diff = r.difficulty && typeof r.difficulty !== 'object' ? H.t(String(r.difficulty)) : r.difficulty;
+    return [r.region, diff].filter(function (v) { return v && typeof v !== 'object'; }).map(H.esc).join(' · ');
   }
 
+  function hasTerm(text, terms) {
+    var low = String(text == null ? '' : text).toLowerCase();
+    return terms.some(function (t) { return t && low.indexOf(t) > -1; });
+  }
+  /** one hinted ingredient; in English the Indonesian name follows when only it holds the search word ("coconut milk (santan)") */
+  function hintName(h, terms) {
+    var html = markTerms(h.name, terms);
+    if (h.alt && hasTerm(h.alt, terms) && !hasTerm(h.name, terms)) html += ' (<span lang="id">' + markTerms(h.alt, terms) + '</span>)';
+    return html;
+  }
   /** core's recipe card, plus the "Pakai: …" ingredient hint under the title */
   function card(r, hits) {
     var hint = '';
@@ -241,8 +291,8 @@
       if (!terms.length) terms = H.norm(state.q).split(' ');
       var shown = hits.slice(0, 2), more = hits.length - shown.length;
       hint = '<p class="badge badge--kunyit rcard__hint">' + H.ui.icon('utensils') +
-        '<span>Pakai: ' + shown.map(function (n) { return markTerms(n, terms); }).join(', ') +
-        (more > 0 ? ' <span aria-hidden="true">+' + more + '</span><span class="visually-hidden">dan ' + more + ' bahan lain</span>' : '') +
+        '<span>' + H.t('Pakai: {list}', { list: shown.map(function (h) { return hintName(h, terms); }).join(', ') }) +
+        (more > 0 ? ' <span aria-hidden="true">+' + more + '</span><span class="visually-hidden">' + H.t('dan {n} bahan lain', { n: more }) + '</span>' : '') +
         '</span></p>';
     }
     return H.ui.recipeCard(r, { hint: hint });
@@ -269,35 +319,37 @@
     if (!r) { sec.hidden = true; return; }
     var kcal = kcalOf(r), mins = totalMinutes(r), serv = servingsOf(r);
     var meta = metaLine(r);
-    var facts = (mins ? '<div><dt class="eyebrow">Total waktu</dt><dd>' + numTime(mins) + '</dd></div>' : '') +
-      (serv ? '<div><dt class="eyebrow">Untuk</dt><dd><span class="num">' + H.fmt(serv) + '</span> porsi</dd></div>' : '') +
-      (kcal != null ? '<div><dt class="eyebrow">Per porsi</dt><dd><span class="num">' + H.fmt(kcal) + '</span> kkal</dd></div>' : '');
+    var facts = (mins ? '<div><dt class="eyebrow">' + H.t('Total waktu') + '</dt><dd>' + numTime(mins) + '</dd></div>' : '') +
+      (serv ? '<div><dt class="eyebrow">' + H.t('Untuk') + '</dt><dd>' + H.t('<span class="num">{n}</span> porsi', { n: H.fmt(serv) }) + '</dd></div>' : '') +
+      (kcal != null ? '<div><dt class="eyebrow">' + H.t('Per porsi') + '</dt><dd><span class="num">' + H.fmt(kcal) + '</span> ' + H.t('kkal') + '</dd></div>' : '');
+    var idTitle = H.i18n.idLangAttr(r.title, r.titleId); // English page, dish name left in Indonesian
     var intro = typeof r.intro === 'string' && r.intro ? r.intro : (typeof r.blurb === 'string' ? r.blurb : '');
     host.innerHTML = '<article class="feature">' +
       '<div class="feature__media">' + media(r, { eager: true, alt: '' }) + '</div>' +
       '<div class="feature__body">' +
-      '<p class="feature__kicker"><span class="badge badge--kunyit" id="feature-kicker">Pilihan hari ini</span>' +
+      '<p class="feature__kicker"><span class="badge badge--kunyit" id="feature-kicker">' + H.t('Pilihan hari ini') + '</span>' +
       (meta ? '<span class="eyebrow">' + meta + '</span>' : '') + '</p>' +
-      '<h2 class="display feature__title" id="feature-title">' + H.esc(r.title) + '</h2>' +
+      '<h2 class="display feature__title" id="feature-title"' + idTitle + '>' + H.esc(r.title) + '</h2>' +
       (intro ? '<p class="feature__intro">' + H.esc(intro) + '</p>' : '') +
       (facts ? '<dl class="feature__facts">' + facts + '</dl>' : '') +
-      '<a class="link-arrow feature__link" href="masak.html?id=' + encodeURIComponent(r.id) + '">Lihat resep' +
-      '<span class="visually-hidden"> ' + H.esc(r.title) + '</span> ' + H.ui.icon('arrow-right') + '</a>' +
+      '<a class="link-arrow feature__link" href="masak.html?id=' + encodeURIComponent(r.id) + '">' + H.t('Lihat resep') +
+      '<span class="visually-hidden"' + idTitle + '> ' + H.esc(r.title) + '</span> ' + H.ui.icon('arrow-right') + '</a>' +
       '</div></article>';
   }
 
   function buildControls() {
-    var unit = '<span class="visually-hidden"> resep</span>';
+    // spoken after each chip's count ("Mudah 3 resep"); English picks recipe / recipes in render()
+    var unit = '<span class="visually-hidden"> ' + H.t('resep', { n: 2 }, 'chip') + '</span>';
     el.levels.innerHTML = LEVELS.map(function (l) {
-      return '<button type="button" class="chip" data-level="' + l.id + '" aria-pressed="false">' + l.label +
+      return '<button type="button" class="chip" data-level="' + l.id + '" aria-pressed="false">' + H.t(l.label) +
         ' <span class="chip__count" data-count-for="' + l.id + '"></span>' + unit + '</button>';
     }).join('');
     el.quickHost.innerHTML = '<button type="button" class="chip" data-quick aria-pressed="false">' + H.ui.icon('clock', 'chip__icon') +
-      '<span aria-hidden="true">≤</span><span class="visually-hidden">Paling lama</span> ' + QUICK + ' mnt' +
+      '<span aria-hidden="true">≤</span><span class="visually-hidden">' + H.t('Paling lama') + '</span> ' + H.t('{m} mnt', { m: QUICK }) +
       ' <span class="chip__count" data-quick-count></span>' + unit + '</button>';
     el.quick = H.$('[data-quick]', el.quickHost);
     el.sort.innerHTML = SORTS.map(function (s) {
-      return '<option value="' + s.id + '">' + H.esc(s.label) + '</option>';
+      return '<option value="' + s.id + '">' + H.esc(H.t(s.label)) + '</option>';
     }).join('');
   }
 
@@ -306,27 +358,35 @@
   function countText(n) {
     var q = state.q.trim();
     var total = ALL.length;
-    if (!hasFilters()) return '<b class="tnum">' + n + '</b> resep';
-    if (!n) return 'Tidak ada resep yang cocok' + (q ? ' untuk “' + H.esc(q) + '”' : '');
+    var v = { n: num(n), total: num(total), q: H.esc(q) };
+    if (!hasFilters()) return H.t('<b class="tnum">{n}</b> resep', v);
+    if (!n) return q ? H.t('Tidak ada resep yang cocok untuk “{q}”', v) : H.t('Tidak ada resep yang cocok');
     var parts = [];
-    if (state.level) parts.push('tingkat ' + levelLabel(state.level).toLowerCase());
-    if (state.cepat) parts.push('paling lama ' + QUICK + ' mnt');
-    return '<b class="tnum">' + n + '</b>' + (n < total ? ' dari ' + total : '') + ' resep' +
-      (q ? ' untuk “' + H.esc(q) + '”' : '') +
-      (parts.length ? ', ' + parts.join(', ') : '');
+    if (state.level) parts.push(H.t('tingkat {level}', { level: levelLabel(state.level).toLowerCase() }));
+    if (state.cepat) parts.push(H.t('paling lama {n} mnt', { n: QUICK }));
+    var head = n < total
+      ? (q ? H.t('<b class="tnum">{n}</b> dari {total} resep untuk “{q}”', v) : H.t('<b class="tnum">{n}</b> dari {total} resep', v))
+      : (q ? H.t('<b class="tnum">{n}</b> resep untuk “{q}”', v) : H.t('<b class="tnum">{n}</b> resep', v));
+    return head + (parts.length ? ', ' + parts.join(', ') : '');
   }
 
   function emptyText() {
     var q = state.q.trim();
     var filters = state.level || state.cepat;
     var picks = examplesFor(q);
-    var ex = picks.length ? ', misalnya nama bahan seperti “' + picks.join('” atau “') + '”' : '';
-    if (q && filters) return 'Tidak ada resep untuk “' + H.esc(q) + '” dengan filter yang kamu pilih. Coba kata lain' + ex + ', atau hapus filter untuk melihat semua resep.';
-    if (q && tokensOf(q).length > 1) return 'Belum ada resep yang memakai semua kata di “' + H.esc(q) + '”. Coba satu bahan saja, misalnya “' + EXAMPLES.slice(0, 2).join('” atau “') + '”.';
-    if (q) return 'Belum ada resep atau bahan bernama “' + H.esc(q) + '”. Coba kata lain' + ex + '.';
-    var what = state.level ? 'resep ' + levelLabel(state.level).toLowerCase() : 'resep';
-    if (state.cepat) return 'Belum ada ' + what + ' yang selesai dalam ' + QUICK + ' menit. Hapus filter untuk melihat semua resep.';
-    return 'Belum ada ' + what + ' di sini. Hapus filter untuk melihat semua resep.';
+    var ex = picks.length > 1 ? H.t(', misalnya nama bahan seperti “{a}” atau “{b}”', { a: picks[0], b: picks[1] })
+      : picks.length ? H.t(', misalnya nama bahan seperti “{a}”', { a: picks[0] }) : '';
+    var v = { q: H.esc(q), ex: ex, n: QUICK, a: EXAMPLES[0], b: EXAMPLES[1] };
+    if (q && filters) return H.t('Tidak ada resep untuk “{q}” dengan filter yang kamu pilih. Coba kata lain{ex}, atau hapus filter untuk melihat semua resep.', v);
+    if (q && tokensOf(q).length > 1) return H.t('Belum ada resep yang memakai semua kata di “{q}”. Coba satu bahan saja, misalnya “{a}” atau “{b}”.', v);
+    if (q) return H.t('Belum ada resep atau bahan bernama “{q}”. Coba kata lain{ex}.', v);
+    v.level = state.level ? levelLabel(state.level).toLowerCase() : '';
+    if (state.cepat) {
+      return state.level ? H.t('Belum ada resep {level} yang selesai dalam {n} menit. Hapus filter untuk melihat semua resep.', v)
+        : H.t('Belum ada resep yang selesai dalam {n} menit. Hapus filter untuk melihat semua resep.', v);
+    }
+    return state.level ? H.t('Belum ada resep {level} di sini. Hapus filter untuk melihat semua resep.', v)
+      : H.t('Belum ada resep di sini. Hapus filter untuk melihat semua resep.');
   }
 
   /* live count: while typing, wait for a pause so screen readers aren't flooded; any other
@@ -353,6 +413,12 @@
   function syncUrlSoon() { clearTimeout(urlTimer); urlTimer = setTimeout(syncUrl, 300); }
   function flushUrl() { if (urlTimer) syncUrl(); }
 
+  /** English: the spoken word after a chip's count follows it ("1 recipe", "3 recipes"); Indonesian never changes */
+  function chipUnit(chip, n) {
+    var u = EN && chip.lastElementChild;
+    if (u && u.classList.contains('visually-hidden')) u.textContent = ' ' + H.t('resep', { n: n == null ? 2 : n }, 'chip');
+  }
+
   /** opts.typing: debounce the live count so screen readers aren't flooded while typing */
   function render(opts) {
     opts = opts || {};
@@ -364,8 +430,8 @@
     var noData = !ALL.length;
     el.empty.hidden = !!res.list.length;
     if (!res.list.length) {
-      H.$('.empty__title', el.empty).textContent = noData ? 'Resep belum tersedia' : 'Belum ada resep yang cocok';
-      el.emptyText.innerHTML = noData ? 'Daftar resep gagal dimuat. Muat ulang halaman ini untuk mencoba lagi.' : emptyText();
+      H.$('.empty__title', el.empty).textContent = noData ? H.t('Resep belum tersedia') : H.t('Belum ada resep yang cocok');
+      el.emptyText.innerHTML = noData ? H.t('Daftar resep gagal dimuat. Muat ulang halaman ini untuk mencoba lagi.') : emptyText();
       H.$('[data-reset]', el.empty).hidden = noData || !hasFilters();
     }
 
@@ -374,9 +440,11 @@
       b.setAttribute('aria-pressed', id === state.level ? 'true' : 'false');
       var c = H.$('[data-count-for]', b);
       if (c) c.textContent = res.counts[id] != null ? res.counts[id] : '';
+      chipUnit(b, res.counts[id]);
     });
     el.quick.setAttribute('aria-pressed', state.cepat ? 'true' : 'false');
     H.$('[data-quick-count]', el.quick).textContent = res.quickCount;
+    chipUnit(el.quick, res.quickCount);
     el.sort.value = state.urut;
 
     el.barReset.hidden = !hasFilters() || !res.list.length;
@@ -385,7 +453,7 @@
     if (el.bar) el.bar.classList.toggle('is-empty', !res.list.length);
     el.form.classList.toggle('has-value', !!state.q);
 
-    setCount(noData ? 'Belum ada resep' : countText(res.list.length), opts.typing ? 350 : 0);
+    setCount(noData ? H.t('Belum ada resep') : countText(res.list.length), opts.typing ? 350 : 0);
   }
 
   function setQuery(v, typing) {

@@ -6,6 +6,9 @@
 .need { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-7); align-items: center; }
 .need__text { display: grid; gap: var(--space-4); align-content: start; }
 .need__text .lead { margin-top: var(--space-1); }
+/* English need title ends in an unbreakable "What’s yours?", which is 5px wider than a 320px phone column (the
+   1fr column would grow into the page gutter). 10.5vw is smaller than --step-4 only below ~341px. */
+html[lang="en"] #need-title { font-size: min(var(--step-4), 10.5vw); }
 .need__cap { margin-bottom: var(--space-3); }
 .personas { display: grid; gap: var(--space-3); }
 .persona {
@@ -36,12 +39,28 @@
 /* hero: pause/play for the rotating example label (sits under the caption, on --bg) */
 .hero__label-toggle { margin-top: var(--space-2); }
 
+/* English h1 between 901 and ~1270px: the two-column hero gives the title a 440–640px box, and at the full
+   --step-5 size "How many / calories / on / your plate?" broke almost word by word ("your plate?" is held together
+   by a no-break space and spilled past the box). Scaling with the viewport keeps 3 lines with no overflow;
+   from ~1270px it is the normal 92px again. One column (≤900px) and Indonesian are unchanged. */
+@media (min-width: 901px) { html[lang="en"] .hero__title { font-size: min(var(--step-5), 7.25vw); } }
+
 .hero__after .section-head__text { max-width: 50rem; }
+/* English section titles break into even lines, not a lone last word. "Everyday food, by the numbers" balances
+   at every width ("Everyday food, / by the numbers"; 320px: "Everyday / food, by / the numbers"). "Cook at home,
+   know the numbers" balances from 480px only: below that, balancing gives "Cook at / home, know / the numbers",
+   so narrow phones keep the plain wrap that breaks after the comma ("Cook at home, / know the / numbers") */
+html[lang="en"] #pop-title { text-wrap: balance; }
+@media (min-width: 480px) { html[lang="en"] .section-head .display { text-wrap: balance; } }
 
 /* home.js fills the hero label, caption and toggle after first paint: reserve their space so the
    bottom-anchored label doesn't grow upward and shift the hero (first-visit CLS). 30.75rem fits the tallest
    featured label (a two-line serving, e.g. sate ayam: 491px); home.js raises it further if one is ever taller */
 [data-hero-label] { min-height: 30.75rem; }
+/* English on narrow phones: the footnote takes one more line (sate ayam: 500px), and below ~344px
+   "NUTRITION INFORMATION" wraps too (516px) */
+@media (max-width: 359.98px) { html[lang="en"] [data-hero-label] { min-height: 31.25rem; } }
+@media (max-width: 343.98px) { html[lang="en"] [data-hero-label] { min-height: 32.25rem; } }
 .hero__label-cap { min-height: 1.7rem; }
 @media (prefers-reduced-motion: no-preference) {
   .hero__label-toggle[hidden] { display: inline-flex !important; visibility: hidden; } /* revealed by home.js */

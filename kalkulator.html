@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kalkulator kebutuhan energi — Hi!Cal</title>
+  <meta name="description" content="Hitung perkiraan kebutuhan energi harianmu dengan rumus Mifflin–St Jeor, lengkap dengan target karbohidrat, protein, lemak, serat, dan IMT. Simpan sebagai target, lalu semua label gizi di Hi!Cal ikut menyesuaikan.">
+  <meta name="theme-color" content="#1d4a31">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <script>(function(){try{var t=JSON.parse(localStorage.getItem('hical.v2.theme')||'null');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}
+  /* font preloads over http(s) only: from file:// Chrome refuses a crossorigin preload (the @font-face rules still load) */
+  if(location.protocol!=='file:')['archivo-latin','jakarta-latin'].forEach(function(n){var l=document.createElement('link');l.rel='preload';l.as='font';l.type='font/woff2';l.crossOrigin='anonymous';l.href='assets/fonts/'+n+'.woff2';document.head.appendChild(l)})})()</script>
+  <link rel="stylesheet" href="assets/css/hical.css">
+  <link rel="stylesheet" href="assets/css/pages/kalkulator.css">
+  <script defer src="assets/js/data-ref.js"></script>
+  <script defer src="assets/js/data-foods.js"></script>
+  <script defer src="assets/js/data-recipes.js"></script>
+  <script defer src="assets/js/core.js"></script>
+  <script defer src="assets/js/pages/kalkulator.js"></script>
+</head>
+<body data-page="kalkulator">
+  <div data-hc="header"></div>
+
+  <main id="main">
+    <div class="wrap page-head kalk-head">
+      <p class="eyebrow">Kalkulator</p>
+      <h1 class="display h2 kalk-head__title">Berapa kebutuhan energimu?</h1>
+      <p class="lead">Isi data dirimu untuk memperkirakan energi yang kamu butuhkan setiap hari. Simpan hasilnya sebagai target, lalu semua label gizi di Hi!Cal menghitung persen AKG dari targetmu, bukan dari acuan umum <span data-akg-kcal>2.150</span>&nbsp;kkal.</p>
+    </div>
+
+    <div class="wrap kalk">
+      <form class="kalk__form" id="kalk-form" novalidate aria-labelledby="form-title">
+        <h2 class="visually-hidden" id="form-title">Data dirimu</h2>
+        <p class="visually-hidden" id="kalk-field-status" role="status" aria-live="polite"></p>
+
+        <div class="kalk-step">
+          <fieldset class="kalk-group">
+            <legend class="title kalk-group__title">Tentang kamu</legend>
+
+            <fieldset class="kalk-group kalk-sex" aria-describedby="sex-err">
+              <legend class="field__label">Jenis kelamin</legend>
+              <div class="seg kalk-seg">
+                <input type="radio" name="sex" id="sex-f" value="f" aria-describedby="sex-err"><label for="sex-f">Perempuan</label>
+                <input type="radio" name="sex" id="sex-m" value="m" aria-describedby="sex-err"><label for="sex-m">Laki-laki</label>
+              </div>
+              <p class="field__error" id="sex-err" hidden></p>
+            </fieldset>
+
+            <div class="kalk-body">
+              <div class="field" data-f="age">
+                <label class="field__label" for="f-age">Usia</label>
+                <div class="input-unit">
+                  <input class="input tnum" id="f-age" name="age" type="text" inputmode="numeric" autocomplete="off" maxlength="5" aria-describedby="age-hint age-err">
+                  <span class="input-unit__u" aria-hidden="true">tahun</span>
+                </div>
+                <p class="field__hint" id="age-hint">18–100 tahun</p>
+              </div>
+              <p class="field__error" id="age-err" hidden></p>
+
+              <div class="field" data-f="height">
+                <label class="field__label" for="f-height">Tinggi badan</label>
+                <div class="input-unit">
+                  <input class="input tnum" id="f-height" name="height" type="text" inputmode="decimal" autocomplete="off" maxlength="6" aria-describedby="height-hint height-err">
+                  <span class="input-unit__u" aria-hidden="true">cm</span>
+                </div>
+                <p class="field__hint" id="height-hint">120–230 cm</p>
+              </div>
+              <p class="field__error" id="height-err" hidden></p>
+
+              <div class="field" data-f="weight">
+                <label class="field__label" for="f-weight">Berat badan</label>
+                <div class="input-unit">
+                  <input class="input tnum" id="f-weight" name="weight" type="text" inputmode="decimal" autocomplete="off" maxlength="6" aria-describedby="weight-hint weight-err">
+                  <span class="input-unit__u" aria-hidden="true">kg</span>
+                </div>
+                <p class="field__hint" id="weight-hint">30–300 kg</p>
+              </div>
+              <p class="field__error" id="weight-err" hidden></p>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="kalk-step">
+          <fieldset class="kalk-group" aria-describedby="act-hint">
+            <legend class="title kalk-group__title">Seberapa aktif kamu?</legend>
+            <p class="kalk-group__hint" id="act-hint">Pilih yang paling mirip dengan minggu biasamu. Angka di kanan adalah faktor pengali energi istirahat.</p>
+            <div class="choices kalk-acts" data-activities></div>
+          </fieldset>
+        </div>
+
+        <div class="kalk-step">
+          <fieldset class="kalk-group">
+            <legend class="title kalk-group__title">Apa tujuanmu?</legend>
+            <div class="choices kalk-goals" data-goals></div>
+          </fieldset>
+        </div>
+
+        <div class="kalk-step">
+          <fieldset class="kalk-group" aria-describedby="preset-note">
+            <legend class="title kalk-group__title">Komposisi makro</legend>
+            <p class="kalk-group__hint">Cara membagi target energimu ke karbohidrat, protein, dan lemak.</p>
+            <div class="seg seg--block kalk-seg kalk-presets" data-presets></div>
+            <p class="kalk-preset-note" id="preset-note"></p>
+          </fieldset>
+        </div>
+      </form>
+
+      <section class="kalk__aside" id="hasil" tabindex="-1" aria-labelledby="res-title">
+        <div class="kalk-res">
+          <div class="kalk-res__head">
+            <h2 class="eyebrow" id="res-title">Target harianmu</h2>
+            <span class="badge kalk-status" data-r="status" hidden></span>
+          </div>
+
+          <div class="kalk-res__main">
+            <p class="kalk-big is-empty" data-r="big" aria-live="polite" aria-atomic="true"><span class="num kalk-big__num" data-r="kcal">—</span> <span class="kalk-big__unit">kkal per hari</span><span class="visually-hidden" data-r="kcal-empty">, belum dihitung</span></p>
+            <p class="kalk-res__hint" data-r="hint">Isi jenis kelamin, usia, tinggi badan, dan berat badan untuk melihat targetmu.</p>
+          </div>
+
+          <dl class="kalk-chain">
+            <div><dt>Energi istirahat (BMR)<small>Energi untuk fungsi dasar tubuh saat diam</small></dt><dd data-r="bmr">–</dd></div>
+            <div><dt>Kebutuhan harian (TDEE)<small data-r="tdee-sub">BMR × faktor aktivitas</small></dt><dd data-r="tdee">–</dd></div>
+            <div><dt>Penyesuaian tujuan<small data-r="adj-sub">Sesuai tujuan yang kamu pilih</small></dt><dd data-r="adj">–</dd></div>
+          </dl>
+
+          <p class="note kalk-floor" data-r="floor" hidden></p>
+
+          <div class="kalk-res__actions">
+            <button class="btn btn--primary btn--block" type="submit" form="kalk-form" data-r="save">Simpan sebagai target harian</button>
+            <p class="kalk-res__saved" data-r="saved-info"></p>
+          </div>
+
+          <section class="kalk-res__sec" aria-labelledby="macro-title">
+            <div class="kalk-res__sechead">
+              <h3 class="eyebrow" id="macro-title">Makro harian</h3>
+              <span class="kalk-res__tag" data-r="preset-name"></span>
+            </div>
+            <div class="macrobar macrobar--lg" aria-hidden="true" data-r="macrobar"></div>
+            <ul class="kalk-macros" role="list" data-r="macros"></ul>
+            <dl class="kalk-limits">
+              <div><dt class="eyebrow">Serat min.</dt><dd data-r="fiber">–</dd></div>
+              <div><dt class="eyebrow">Gula maks.</dt><dd data-r="sugar">–</dd></div>
+              <div><dt class="eyebrow">Natrium maks.</dt><dd data-r="sodium">–</dd></div>
+            </dl>
+          </section>
+
+          <section class="kalk-res__sec" aria-labelledby="bmi-title">
+            <h3 class="eyebrow" id="bmi-title">Indeks massa tubuh (IMT)</h3>
+            <p class="kalk-bmi"><span class="num kalk-bmi__num" data-r="bmi">–</span> <span class="kalk-bmi__cat" data-r="bmi-cat">Isi tinggi dan berat badan</span></p>
+            <div class="kalk-scale" data-r="scale"></div>
+          </section>
+
+          <div class="kalk-res__foot" data-r="foot" hidden>
+            <button class="btn btn--ghost btn--danger" type="button" data-r="clear">Hapus profil</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="kalk-bar no-print" data-r="bar" hidden>
+        <p class="kalk-bar__text"><span class="eyebrow">Target harianmu</span><span class="kalk-bar__val"><span class="num" data-r="bar-kcal">–</span> kkal per hari</span></p>
+        <a class="btn kalk-bar__btn" href="#hasil" data-r="bar-link">Lihat rincian</a>
+      </div>
+    </div>
+
+    <section class="section section--alt" aria-labelledby="prev-title" data-r="preview">
+      <div class="wrap kalk-prev">
+        <div class="kalk-prev__text">
+          <p class="eyebrow">Setelah kamu simpan</p>
+          <h2 class="display h3" id="prev-title">Label gizi ikut menyesuaikan</h2>
+          <p class="lead">Persen AKG di setiap label Hi!Cal dihitung dari targetmu. Contohnya <span data-r="prev-food">nasi goreng</span>: porsinya sama, tapi bagiannya dari kebutuhan harianmu bisa berbeda jauh.</p>
+          <div class="kalk-compare" data-r="compare"></div>
+        </div>
+        <div class="kalk-prev__label" data-r="prev-label"></div>
+      </div>
+    </section>
+
+    <section class="section section--tight" aria-labelledby="method-title">
+      <div class="wrap kalk-methodwrap">
+        <details class="kalk-method" data-r="method">
+          <summary>
+            <span class="kalk-method__sum">
+              <h2 class="kalk-method__title" id="method-title">Cara kami menghitung</h2>
+              <span class="kalk-method__sub">Rumus, faktor aktivitas, batas minimum, dan sumbernya</span>
+            </span>
+            <span class="kalk-method__chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span>
+          </summary>
+          <div class="kalk-method__body" data-r="method-body"></div>
+        </details>
+        <p class="note kalk-disclaimer" data-r="disclaimer"></p>
+      </div>
+    </section>
+  </main>
+
+  <div data-hc="footer"></div>
+</body>
+</html>

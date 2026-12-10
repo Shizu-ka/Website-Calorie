@@ -1,0 +1,281 @@
+/* Hi!Cal v2 — recipe detail + cook mode */
+
+/* ---------- Head ---------- */
+.rhead-wrap { padding-top: var(--space-5); } /* same offset as the food page (.fd), so the crumbs sit at the same height */
+.rhead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22.5rem);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "text media" "facts media";
+  gap: var(--space-6) var(--space-7);
+}
+.rhead__text { grid-area: text; display: grid; gap: var(--space-3); align-content: start; padding-top: var(--space-2); }
+.rhead__title { font-size: var(--step-4); overflow-wrap: break-word; hyphens: manual; } /* the step-4 page title of the other pages */
+.rhead__intro { max-width: 40rem; }
+.rhead__media { grid-area: media; aspect-ratio: 582 / 800; align-self: start; }
+.rhead__media picture { width: 100%; height: 100%; }
+.rhead__media--cover { aspect-ratio: 4 / 3; } /* no photo: a landscape motif, as on cards and phones, not a tall slab */
+/* no photo on wide screens: the motif beside the title left ~300px of empty column above the label, so the
+   head becomes one column (text, then facts at the width of the body's main column), as on a food page without a photo */
+@media (min-width: 901px) {
+  .rhead--cover { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "text" "facts"; }
+  .rhead--cover .rhead__media { display: none; }
+  .rhead--cover .rhead__facts { max-width: 49.5rem; }
+}
+.rhead__facts { grid-area: facts; align-self: end; display: grid; gap: var(--space-5); }
+.rfacts { display: flex; flex-wrap: wrap; }
+.rfacts > div { flex: 1 1 7.5rem; }
+.rfacts dd { font-variant-numeric: tabular-nums; }
+.rhead__cta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.rhead__cta p { max-width: 26rem; line-height: 1.45; }
+.rhead__gizi { display: none; }
+
+/* ---------- Body ---------- */
+.rbody { padding-block: var(--space-7) var(--space-8); }
+.rmain { display: grid; gap: var(--space-7); min-width: 0; }
+.rsec { display: grid; gap: var(--space-5); border-top: 2px solid var(--ink); padding-top: var(--space-4); min-width: 0; }
+.rsec__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.rsec__for { display: none; font-weight: 700; color: var(--ink-2); } /* the scaler says it on screen; print shows it */
+
+/* servings scaler */
+.scaler {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4) var(--space-6);
+  padding: var(--space-4) var(--space-5); background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-md);
+}
+.scaler__ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.scaler__label { font-weight: 700; margin-right: var(--space-1); }
+.scaler__input {
+  width: 3.25rem; height: 44px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink);
+  text-align: center; font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield; appearance: textfield;
+}
+.scaler__input::-webkit-outer-spin-button, .scaler__input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.stepper button[aria-disabled="true"] { opacity: 0.35; cursor: not-allowed; }
+.stepper button[aria-disabled="true"]:hover { background: transparent; }
+.scaler__total { display: grid; justify-items: end; text-align: right; gap: 0.15rem; }
+.scaler__kcal { font-weight: 700; white-space: nowrap; }
+.scaler__kcal .num { font-size: 2.6rem; margin-right: 0.15rem; }
+.scaler__math { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* ingredient checklist */
+.ing-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.ing-tools__count { color: var(--ink-2); margin-left: auto; }
+.ing-groups { display: grid; gap: var(--space-6); }
+.ing-group__title { font-family: var(--font-display); font-weight: 700; font-size: var(--step-1); line-height: 1.15; margin-bottom: var(--space-2); }
+.ing-list { margin: 0; }
+.ing { border-top: 1px solid var(--line); }
+.ing:last-child { border-bottom: 1px solid var(--line); }
+.ing__row {
+  display: grid; grid-template-columns: 1.4rem 6.75rem minmax(0, 1fr); gap: var(--space-3); align-items: start;
+  min-height: 48px; padding: 0.7rem 0.35rem; cursor: pointer; border-radius: var(--r-sm);
+}
+.ing__row:hover { background: var(--surface-2); }
+.ing__check { width: 20px; height: 20px; margin: 0.15rem 0 0; accent-color: var(--accent); cursor: pointer; }
+.ing__qty { font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.45; }
+.ing__qty--free { font-weight: 600; color: var(--ink-2); }
+.ing__text { display: grid; gap: 0.1rem; line-height: 1.45; }
+.ing__note { font-size: var(--step--1); color: var(--ink-2); }
+.ing.is-checked .ing__qty, .ing.is-checked .ing__name { text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--ink-3); }
+.ing.is-checked .ing__note { color: var(--ink-3); }
+
+/* steps (numbered: the order matters) */
+.steps { margin: 0; }
+.step { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); gap: var(--space-4); padding-block: var(--space-5); border-top: 1px solid var(--line); }
+.step:first-child { border-top: 0; padding-top: var(--space-1); }
+.step:last-child { padding-bottom: 0; }
+.step__n { font-size: 3.4rem; line-height: 0.82; color: var(--accent); }
+.step__body { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.step__title { font-family: var(--font-display); font-weight: 700; font-size: var(--step-1); line-height: 1.15; }
+.step__text { max-width: 64ch; }
+.step .timer { margin-top: var(--space-2); }
+
+/* timer */
+.timer { justify-self: start; max-width: 100%; }
+.timer__run {
+  position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+  padding: 0.55rem 0.55rem 0.7rem 1rem; border: 1.5px solid var(--line-2); border-radius: var(--r-md); background: var(--surface);
+}
+.timer__readout { display: flex; align-items: baseline; gap: var(--space-2); }
+.timer__time { font-size: 2.3rem; line-height: 1; min-width: 4.2ch; }
+.timer__status {
+  font-family: var(--font-display); font-stretch: 80%; font-weight: 700; font-size: var(--step--2);
+  text-transform: uppercase; letter-spacing: 0.09em; color: var(--ink-2);
+}
+.timer__ctrl { display: flex; align-items: center; gap: var(--space-1); }
+.timer__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--surface-2); }
+.timer__bar span { display: block; width: 0; height: 100%; background: var(--accent); transition: width 0.25s linear; }
+.timer[data-state="paused"] .timer__time { color: var(--ink-3); }
+.timer[data-state="done"] .timer__run { border-color: var(--accent); background: var(--accent-soft); }
+.timer[data-state="done"] .timer__status { color: var(--ink); }
+
+/* tips */
+.tips { margin: 0; }
+.tips li { position: relative; padding: var(--space-4) 0 var(--space-4) var(--space-5); border-top: 1px solid var(--line); max-width: 68ch; }
+.tips li:first-child { border-top: 0; padding-top: var(--space-1); }
+.tips li::before { content: ""; position: absolute; left: 0; top: 1.62rem; width: 8px; height: 8px; border-radius: 2px; background: var(--kunyit); }
+.tips li:first-child::before { top: 0.87rem; }
+
+/* aside */
+.raside { display: grid; gap: var(--space-4); }
+.raside__actions { display: grid; gap: var(--space-2); }
+.raside__note { line-height: 1.45; }
+.raside__food { justify-self: start; }
+/* keep the aside in flow on short screens so nothing is cut off below the fold */
+@media (max-height: 860px) { .detail__aside.raside { position: static; } }
+
+/* ---------- Cook mode ---------- */
+html.is-cooking { overflow: hidden; }
+.cook {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--ink);
+}
+/* named areas: the tray is often [hidden]; without them the step bar slid into the flexible row,
+   stretched, and long steps pushed it below the screen */
+.cook[open] {
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "top" "meter" "tray" "main" "nav";
+}
+.cook__top { grid-area: top; }
+.cook__meter { grid-area: meter; }
+.cook__tray { grid-area: tray; }
+.cook__main { grid-area: main; }
+.cook__nav { grid-area: nav; }
+.cook--fallback { z-index: 95; }
+.cook:not([open]) { display: none; } /* browsers without <dialog> have no UA rule hiding a closed one */
+.cook::backdrop { background: var(--bg); }
+.cook__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-2) var(--gutter); min-height: var(--header-h); border-bottom: 1px solid var(--line); background: var(--surface); }
+.cook__head { min-width: 0; }
+.cook__head .eyebrow { font-size: var(--step--2); }
+.cook__recipe { font-family: var(--font-display); font-weight: 800; font-stretch: 110%; font-size: var(--step-1); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cook__tools { display: flex; gap: var(--space-2); flex: none; }
+.cook__ing-btn { transition: none; }
+.cook__ing-btn[aria-expanded="true"] { --btn-bg: var(--ink); --btn-border: var(--ink); --btn-ink: var(--bg); }
+.cook__meter { height: 5px; background: var(--surface-2); }
+.cook__meter span { display: block; width: 0; height: 100%; background: var(--accent); transition: width 0.3s var(--ease); }
+
+.cook__tray { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--gutter); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.cook__tray-label { margin-right: var(--space-1); }
+.tray {
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; max-width: 100%; padding: 0 0.9rem 0 0.75rem;
+  border: 1.5px solid var(--line-2); border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font-weight: 600; font-size: 0.9rem;
+}
+.tray:hover { border-color: var(--ink); }
+.tray svg { width: 18px; height: 18px; flex: none; color: var(--ink-2); }
+.tray__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tray__time { font-size: 1.4rem; line-height: 1; }
+.tray__state { font-family: var(--font-display); font-stretch: 80%; font-weight: 700; font-size: var(--step--2); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
+.tray[data-state="done"] { border-color: var(--accent); background: var(--accent-soft); }
+.tray[data-state="done"] .tray__state { color: var(--ink); }
+
+.cook__main { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-6); padding: clamp(1.5rem, 0.8rem + 3.5vw, 4.5rem) var(--gutter); }
+.cook.has-ing .cook__main { grid-template-columns: minmax(0, 1fr) minmax(17rem, 24rem); }
+.cook__step { width: 100%; max-width: 60rem; margin-inline: auto; }
+.cook__stepin { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(1rem, 0.4rem + 2.4vw, 3rem); align-items: start; }
+.cook__stepin.is-entering { animation: cook-step-in 0.3s var(--ease); }
+@keyframes cook-step-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.cook__n { font-size: clamp(5rem, 2.6rem + 8vw, 11rem); line-height: 0.78; color: var(--accent); min-width: 1ch; }
+.cook__copy { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
+.cook__title { font-size: var(--step-4); line-height: 1; }
+.cook__text { font-size: clamp(1.3rem, 1.05rem + 1.1vw, 2.05rem); line-height: 1.45; max-width: 40ch; }
+.cook__copy .timer { margin-top: var(--space-3); }
+.timer--lg .timer__start { min-height: 56px; padding: 0 1.5rem; font-size: 1.05rem; }
+.timer--lg .timer__start svg { width: 22px; height: 22px; }
+.timer--lg .timer__run { padding: 0.9rem 0.9rem 1.1rem 1.4rem; gap: var(--space-3) var(--space-5); }
+.timer--lg .timer__time { font-size: clamp(3rem, 2rem + 3.5vw, 5rem); }
+
+.cook__ing { position: sticky; top: 0; display: grid; gap: var(--space-4); padding: var(--space-5); background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-lg); }
+.ing-groups--cook { gap: var(--space-5); }
+.ing-groups--cook .ing-group__title { font-size: 1.05rem; }
+.ing-groups--cook .ing__row { grid-template-columns: 1.4rem 5.5rem minmax(0, 1fr); padding-block: 0.6rem; font-size: 0.98rem; }
+
+/* toasts move into the dialog while it is open. Wide screens: they sit in the empty middle of the step bar.
+   Narrower: the step buttons fill that bar, so toasts rise above it instead of covering them */
+@media (max-width: 960px) {
+  .cook .toasts { bottom: calc(56px + 2 * var(--space-3) + var(--space-3) + env(safe-area-inset-bottom)); }
+  /* there they cover the bottom of the step: while one is open the step gets room to scroll clear of it, and
+     focus/scrollIntoView stop above it (WCAG 2.4.11). masak.js measures --cook-toast; 7.5rem fits a two-line toast */
+  .cook:has(.toasts .toast:not(.is-leaving)) .cook__main { padding-bottom: var(--cook-toast, 7.5rem); scroll-padding-bottom: var(--cook-toast, 7.5rem); }
+}
+.cook__nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--gutter) max(var(--space-3), env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+.cook__nav .btn { min-height: 56px; padding: 0 1.6rem; font-size: 1.05rem; }
+.cook__nav .btn[aria-disabled="true"] { opacity: 0.4; pointer-events: auto; cursor: not-allowed; }
+.cook__hint { color: var(--ink-2); text-align: center; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 900px) {
+  .rhead { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "text" "media" "facts"; gap: var(--space-5); }
+  .rhead__media { aspect-ratio: 4 / 3; }
+  .rbody { padding-top: var(--space-6); }
+  .raside { max-width: 30rem; }
+  .rhead__gizi { display: inline-flex; padding-inline: 1rem; }
+  .rhead__cta { gap: var(--space-3) var(--space-2); }
+  .rhead__cta p { flex-basis: 100%; order: 1; }
+  .raside .nlabel { max-width: none; }
+  .cook.has-ing .cook__main { grid-template-columns: minmax(0, 1fr); }
+  .cook__ing { position: static; order: -1; }
+}
+@media (max-width: 700px) {
+  .cook__hint { display: none; }
+  .cook__nav .btn { flex: 1 1 0; padding: 0 1rem; }
+  .cook__stepin { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .cook__n { font-size: 4.5rem; }
+}
+@media (max-width: 560px) {
+  .scaler { padding: var(--space-4); gap: var(--space-3) var(--space-4); }
+  .scaler__total { justify-items: start; text-align: left; }
+  .ing-tools .btn--sm { padding: 0 0.7rem; }
+  .ing-tools__count { margin-left: 0; flex-basis: 100%; }
+  .ing__row { grid-template-columns: 1.4rem 5.6rem minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding-inline: 0.1rem; }
+  .step { grid-template-columns: 2.2rem minmax(0, 1fr); gap: var(--space-3); }
+  .step__n { font-size: 2.6rem; }
+  .timer__run { padding-left: 0.85rem; }
+  .timer__ctrl { margin-left: -0.35rem; }
+  .cook__top { gap: var(--space-2); }
+  .cook__tools .btn { padding: 0 0.8rem; }
+  .tray__name { max-width: 9rem; }
+}
+
+/* ---------- Print: title, facts, scaled ingredients, steps, tips, label ---------- */
+@media print {
+  :root, :root[data-theme="dark"] {
+    --bg: var(--kertas); --surface: var(--kertas); --surface-2: var(--kertas);
+    --ink: var(--kecap); --ink-2: var(--kecap); --ink-3: var(--kecap);
+    --line: color-mix(in srgb, var(--kecap) 28%, var(--kertas)); --line-2: var(--line);
+    --accent: var(--kecap);
+    color-scheme: light;
+  }
+  .no-print, .crumbs, .rhead__media, .rhead__intro, .rhead__text .eyebrow, .scaler, .ing-tools, .timer, .cook, .rothers, .raside__note, .raside__food { display: none !important; }
+  .wrap { max-width: none; padding-inline: 0; }
+  .recipe { font-size: 10.5pt; line-height: 1.45; }
+  .rhead-wrap { padding-top: 0; }
+  .rhead { display: block; }
+  .rsec__for { display: block; }
+  .rhead__title { font-size: 26pt; margin-bottom: 10pt; }
+  .rfacts { margin-bottom: 4pt; }
+  .rfacts > div { padding: 5pt 8pt; }
+  .rfacts dd { font-size: 11pt; }
+  .rbody { padding-block: 12pt 0; }
+  .detail { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 18pt; }
+  .detail__aside { position: static; }
+  .raside .nlabel { font-size: 0.85rem; }
+  .raside .nlabel__title { font-size: 1.35rem; }
+  .raside .nlabel__energy-val .num { font-size: 2.6rem; }
+  .rmain { gap: 16pt; }
+  .rsec { display: block; padding-top: 6pt; border-top-width: 1.5pt; }
+  .rsec > * + * { margin-top: 8pt; }
+  .rsec .h4 { font-size: 17pt; }
+  .rsec__head, .ing-group__title, .step__title { break-after: avoid; page-break-after: avoid; }
+  .ing-groups { gap: 8pt; }
+  .ing-group__title { font-size: 11pt; margin-bottom: 2pt; }
+  .ing__row { min-height: 0; padding-block: 3pt; grid-template-columns: 12pt 5.5rem minmax(0, 1fr); }
+  .ing__check { width: 10pt; height: 10pt; margin-top: 2pt; }
+  .ing__note { font-size: 9pt; }
+  .ing, .step, .tips li { break-inside: avoid; page-break-inside: avoid; }
+  .ing.is-checked .ing__qty, .ing.is-checked .ing__name { text-decoration: none; color: var(--ink); }
+  .step { padding-block: 7pt; grid-template-columns: 2rem minmax(0, 1fr); gap: 8pt; }
+  .step__n { font-size: 20pt; }
+  .step__title { font-size: 12pt; }
+  .tips li { padding-block: 5pt; }
+  .tips li::before { top: 11pt; background: var(--kecap); }
+  .tips li:first-child::before { top: 6pt; }
+}

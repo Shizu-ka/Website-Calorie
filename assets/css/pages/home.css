@@ -1,0 +1,48 @@
+/* Hi!Cal v2 — home page */
+
+.recent { margin-top: var(--space-6); display: grid; gap: var(--space-3); }
+
+/* need / calculator band */
+.need { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-7); align-items: center; }
+.need__text { display: grid; gap: var(--space-4); align-content: start; }
+.need__text .lead { margin-top: var(--space-1); }
+.need__cap { margin-bottom: var(--space-3); }
+.personas { display: grid; gap: var(--space-3); }
+.persona {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: 1rem 1.2rem; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-md);
+}
+.persona__who { font-weight: 700; }
+.persona__role { font-size: var(--step--1); color: var(--ink-2); }
+.persona__kcal { white-space: nowrap; font-weight: 700; font-size: 0.95rem; }
+.persona__kcal .num { font-size: 2.4rem; margin-right: 0.15rem; }
+.need-card { display: grid; gap: var(--space-4); padding: var(--space-6); background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-lg); }
+.need-card__big { font-weight: 700; font-size: 1.1rem; }
+.need-card__big .num { font-size: clamp(3.5rem, 2.5rem + 4vw, 5.5rem); margin-right: 0.2rem; }
+.need-card__row { display: flex; justify-content: space-between; gap: var(--space-3); font-size: 0.95rem; color: var(--ink-2); }
+.need-card__row b { color: var(--ink); }
+
+/* method */
+.method { display: grid; gap: var(--space-5); border-top: 2px solid var(--ink); padding-top: var(--space-5); }
+.method__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+.method__grid > div { display: grid; gap: var(--space-2); align-content: start; }
+.method__grid .muted { font-size: 0.95rem; }
+
+@media (max-width: 900px) {
+  .need { grid-template-columns: 1fr; gap: var(--space-6); }
+  .method__grid { grid-template-columns: 1fr; gap: var(--space-5); }
+}
+
+/* hero: pause/play for the rotating example label (sits under the caption, on --bg) */
+.hero__label-toggle { margin-top: var(--space-2); }
+
+.hero__after .section-head__text { max-width: 50rem; }
+
+/* home.js fills the hero label, caption and toggle after first paint: reserve their space so the
+   bottom-anchored label doesn't grow upward and shift the hero (first-visit CLS). 30.75rem fits the tallest
+   featured label (a two-line serving, e.g. sate ayam: 491px); home.js raises it further if one is ever taller */
+[data-hero-label] { min-height: 30.75rem; }
+.hero__label-cap { min-height: 1.7rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero__label-toggle[hidden] { display: inline-flex !important; visibility: hidden; } /* revealed by home.js */
+}

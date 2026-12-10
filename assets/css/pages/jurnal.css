@@ -1,0 +1,270 @@
+/* Hi!Cal v2 — jurnal (daily food journal) */
+
+/* ---------- Head + day navigator ---------- */
+.jr-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-5) var(--space-6); }
+.jr-head__text { display: grid; gap: var(--space-3); min-width: 0; }
+.jr-title { overflow-wrap: anywhere; text-wrap: balance; }
+.jr-title:focus { outline: none; }
+.jr-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+
+.daynav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.daynav__pill {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  border: 1.5px solid var(--line-2); border-radius: var(--r-pill); background: var(--surface);
+}
+.daynav__label { display: grid; justify-items: center; min-width: 11.5rem; padding: 0 var(--space-2); line-height: 1.2; text-align: center; }
+.daynav__rel {
+  font-family: var(--font-display); font-stretch: 80%; font-weight: 700; font-size: var(--step--2);
+  text-transform: uppercase; letter-spacing: 0.09em; color: var(--ink-2);
+}
+.daynav__date { font-weight: 700; font-size: 0.98rem; white-space: nowrap; }
+.daynav .icon-btn[disabled] { opacity: 0.32; cursor: default; background: transparent; }
+
+/* ---------- Main grid: add · summary · journal · label (source order = phone order, so focus runs top to bottom) ---------- */
+.jr {
+  display: grid; align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22.5rem);
+  grid-template-areas: "add sum" "main sum" "main label";
+  grid-template-rows: auto auto 1fr;
+  gap: var(--space-6) var(--space-7);
+  padding-bottom: var(--space-8);
+}
+.jr-add { grid-area: add; min-width: 0; }
+.jr-sum { grid-area: sum; }
+.jr-main { grid-area: main; min-width: 0; }
+.jr-label { grid-area: label; display: grid; gap: var(--space-3); justify-items: center; }
+.jr-label .nlabel { margin-inline: auto; }
+.jr-label__note { font-size: var(--step--1); color: var(--ink-2); max-width: 22.5rem; line-height: 1.45; }
+
+/* Until jurnal.js has filled the page (first visit on a slow connection) only the static frame paints.
+   Reserve a little less than the rendered summary and empty day, keep the date line's height, and keep
+   the sections below out of the layout while the summary is empty, so nothing on screen jumps. */
+.jr-sum:empty { min-height: 35rem; }
+[data-day]:empty { min-height: 18rem; }
+.daynav__date:empty::before { content: "\a0"; }
+main:has(.jr-sum:empty) > .section { display: none; }
+
+/* ---------- Summary ---------- */
+.jr-sum { display: grid; gap: var(--space-4); }
+.sum__energy { display: grid; gap: var(--space-1); }
+.sum__big { display: flex; align-items: baseline; gap: 0.35rem; }
+.sum__big .num { font-size: clamp(3.75rem, 3rem + 2.5vw, 5.25rem); }
+.sum__unit { font-weight: 700; font-size: 1.05rem; }
+.sum__of { color: var(--ink-2); font-size: 0.95rem; }
+.sum__of b { color: var(--ink); }
+.sum__left { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); font-size: 0.95rem; color: var(--ink-2); margin-top: calc(-1 * var(--space-1)); }
+.sum__left b { color: var(--ink); font-size: 1.05rem; }
+.sum__left.is-over b { color: var(--danger); }
+.sum__macros { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.macro__row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); font-size: var(--step--1); margin-bottom: 0.35rem; }
+.macro__name { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 600; }
+.macro__name i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.macro__val { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.macro__val b { color: var(--ink); font-size: 0.95rem; }
+.sum__src { display: grid; gap: var(--space-2); justify-items: start; padding-top: var(--space-4); border-top: 1px solid var(--line); font-size: var(--step--1); color: var(--ink-2); line-height: 1.5; }
+.sum__src .link-arrow { font-size: 0.92rem; }
+
+/* ---------- Add (search) ---------- */
+.jr-add { display: grid; gap: var(--space-2); margin-bottom: calc(var(--space-5) - var(--space-6)); }
+.jr-add__label { font-weight: 600; font-size: 0.95rem; color: var(--ink-2); }
+.jr-add__label strong { color: var(--ink); font-weight: 800; }
+.jr-add__day { color: var(--ink-2); }
+.jr-tag { vertical-align: 0.15em; }
+.jr-add .listbox { z-index: 45; }
+
+/* ---------- Meals ---------- */
+.meals { display: grid; gap: var(--space-4); }
+.meal { background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-lg); padding: var(--space-3) var(--space-5) var(--space-2); }
+.meal__head { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding-bottom: var(--space-2); }
+.meal__title { flex: 1; min-width: 0; font-family: var(--font-display); font-stretch: 100%; font-weight: 800; font-size: var(--step-1); line-height: 1.15; }
+.meal__kcal { white-space: nowrap; font-weight: 700; font-size: 0.85rem; color: var(--ink-2); }
+.meal__kcal .num { font-size: 1.9rem; color: var(--ink); margin-right: 1px; }
+.meal__add { flex: none; }
+.meal__none { color: var(--ink-3); font-size: 0.95rem; padding: var(--space-3) 0 var(--space-3); border-top: 1px solid var(--line); }
+.meal--empty { padding-bottom: 0; }
+
+.entries { list-style: none; margin: 0; padding: 0; }
+.entry {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;
+  gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--line);
+}
+.entry__main { display: grid; gap: 0.15rem; min-width: 0; }
+.entry__name { font-weight: 700; line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
+a.entry__name:hover { text-decoration: underline; }
+.entry__amt { font-size: var(--step--1); color: var(--ink-2); line-height: 1.4; }
+.entry__amt .badge { padding: 0 0.45rem; margin-right: 0.15rem; }
+.entry__kcal { white-space: nowrap; font-weight: 700; font-size: 0.82rem; color: var(--ink-2); text-align: right; min-width: 4.5rem; }
+.entry__kcal .num { font-size: 1.65rem; color: var(--ink); margin-right: 1px; }
+.entry__actions { display: flex; gap: 2px; margin-right: calc(-1 * var(--space-2)); }
+.entry__btn { min-height: 44px; min-width: 44px; padding: 0 0.7rem; font-size: 0.88rem; font-weight: 700; color: var(--ink-2); }
+.entry__btn:hover { color: var(--ink); }
+.entry__btn svg { width: 16px; height: 16px; }
+.entry__btn--del:hover { color: var(--danger); }
+.entry--missing .entry__name { color: var(--ink-2); }
+.entry--missing .entry__amt { color: var(--ink-3); }
+.entry.is-new { animation: jr-new 1.6s var(--ease); }
+@keyframes jr-new { from { background: var(--accent-soft); box-shadow: -12px 0 0 var(--accent-soft), 12px 0 0 var(--accent-soft); } to { background: transparent; box-shadow: none; } }
+
+/* inline edit */
+.entry.is-editing { grid-template-columns: minmax(0, 1fr); }
+.entry__edit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-2); }
+.entry__input { width: 9.5rem; flex: none; }
+.entry__input .input { min-height: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.entry__preview { min-width: 6.5rem; font-weight: 700; color: var(--ink-2); }
+.entry__edit-btns { display: flex; gap: var(--space-2); }
+.entry__hint { flex-basis: 100%; font-size: var(--step--2); color: var(--ink-3); }
+.entry__edit .field__error { flex-basis: 100%; }
+
+/* ---------- Empty day ---------- */
+.jr-empty { padding: var(--space-7) var(--space-5); background: var(--surface); }
+.jr-empty .empty__title:focus { outline: none; }
+.jr-empty__text { max-width: 44ch; }
+.jr-quick { display: grid; gap: var(--space-3); justify-items: center; margin-top: var(--space-3); }
+.jr-quick__list { list-style: none; margin: 0; padding: 0; justify-content: center; }
+.jr-chip { padding: 0 1rem 0 0.75rem; color: var(--ink); }
+.jr-chip svg { width: 16px; height: 16px; color: var(--ink-2); }
+
+/* ---------- Day actions ---------- */
+.jr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-5); }
+.jr-actions__clear { margin-left: auto; }
+
+/* ---------- 7-day chart ---------- */
+.week-head { align-items: end; }
+.week-avg { display: grid; justify-items: end; gap: 0.1rem; text-align: right; }
+.week-avg__fig { font-weight: 700; font-size: 0.95rem; }
+.week-avg__fig .num { font-size: clamp(2.4rem, 2rem + 1.5vw, 3.2rem); margin-right: 0.15rem; }
+.week-avg__note { font-size: var(--step--1); color: var(--ink-2); }
+
+.week-card { background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-lg); padding: var(--space-5) var(--space-5) var(--space-4); }
+.week-card--empty { padding: var(--space-5); }
+.week-empty { margin: 0; color: var(--ink-2); font-size: var(--step--1); line-height: 1.5; max-width: 60ch; }
+.week-empty b { color: var(--ink); font-weight: 700; }
+.week-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: var(--step--1); color: var(--ink-2); margin-bottom: var(--space-5); }
+.week-legend span { display: inline-flex; align-items: center; gap: 0.45rem; }
+.week-legend__cur { width: 10px; height: 14px; border-radius: 3px 3px 1px 1px; background: var(--accent); display: inline-block; }
+.week-legend__line { width: 22px; border-top: 2px dashed var(--ink-3); display: inline-block; }
+
+.week { --plot-h: 15rem; --lab-h: 3.4rem; position: relative; }
+.week__target {
+  position: absolute; left: 0; right: 0; z-index: 0; pointer-events: none;
+  bottom: calc(var(--lab-h) + var(--plot-h) * var(--t, 0.8));
+  border-top: 2px dashed var(--ink-3);
+}
+.week__bars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; position: relative; z-index: 1; }
+.week__bars li { min-width: 0; }
+.week__bar {
+  width: 100%; display: flex; flex-direction: column; padding: 0; border: 0; background: transparent;
+  color: var(--ink); border-radius: var(--r-sm); font: inherit;
+}
+.week__area { position: relative; display: block; height: var(--plot-h); }
+.week__fill {
+  position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: min(24px, 56%); height: var(--h, 0%); min-height: 0;
+  background: var(--line-2); border-radius: 4px 4px 0 0;
+  transition: height 0.5s var(--ease), background-color 0.15s;
+}
+.week__val {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--h, 0%) + 6px);
+  text-align: center; font-size: clamp(1.05rem, 0.85rem + 0.7vw, 1.5rem); color: var(--ink);
+}
+.week__val .num { display: inline-block; padding: 0.1rem 0.2rem 0; border-radius: 4px; background: var(--surface); }
+.week__bar.is-blank .week__val { color: var(--ink-3); }
+.week__day {
+  height: var(--lab-h); display: grid; align-content: center; justify-items: center; gap: 0.1rem; line-height: 1.1;
+  font-size: var(--step--1); color: var(--ink-2); border-top: 1.5px solid var(--line-2);
+}
+.week__day b { font-family: var(--font-display); font-stretch: 80%; font-weight: 800; font-size: 1.05rem; color: var(--ink); }
+.week__bar:hover .week__fill { background: var(--ink-3); }
+.week__bar:hover .week__day { color: var(--ink); }
+.week__bar[aria-current="date"] .week__fill { background: var(--accent); }
+.week__bar[aria-current="date"] .week__day { color: var(--ink); font-weight: 800; border-top-color: var(--ink); border-top-width: 3px; }
+.week__bar:focus-visible { outline-offset: 0; }
+
+/* ---------- Data / backup ---------- */
+.jr-data { display: grid; gap: var(--space-5); border-top: 2px solid var(--ink); padding-top: var(--space-5); }
+.jr-data__grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-5) var(--space-7); align-items: start; }
+.jr-data__text { display: grid; gap: var(--space-2); max-width: 60ch; }
+.jr-data__text .title { text-wrap: balance; }
+.jr-data__text .muted { font-size: 0.95rem; }
+.jr-data__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+
+.jr-confirm__title { font-size: 1.5rem; margin-top: 0.25rem; text-wrap: balance; }
+#jr-confirm .sheet__body { font-size: 0.98rem; }
+#jr-confirm .note { align-items: flex-start; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1080px) {
+  .jr { gap: var(--space-6); }
+}
+@media (max-width: 900px) {
+  /* one column in source order: the add box first so the page's main action sits above the fold on
+     phones, then the day's summary, the meals, actions and the label. (.jr-main's children join the grid.) */
+  .jr { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; grid-template-rows: none; row-gap: var(--space-5); }
+  .jr-main { display: contents; }
+  .jr-add, .jr-sum, .jr-label { grid-area: auto; }
+  .jr-add { margin-bottom: 0; }
+  .jr-actions { margin-top: 0; }
+  .jr-sum { padding: var(--space-5); }
+  .jr-sum:empty { min-height: 27.5rem; }
+  .sum__macros { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-5); }
+  .jr-data__grid { grid-template-columns: minmax(0, 1fr); }
+  .jr-data__actions { justify-content: flex-start; }
+}
+@media (max-width: 640px) {
+  .jr-head { gap: var(--space-4); padding-bottom: var(--space-5); }
+  .daynav { width: 100%; }
+  .daynav__pill { flex: 1; justify-content: space-between; }
+  .daynav__label { min-width: 0; flex: 1; }
+  .week-head .week-avg { justify-items: start; text-align: left; }
+  .week { --plot-h: 11rem; --lab-h: 3.1rem; }
+  .week-card { padding: var(--space-4) 0 var(--space-2); }
+  .week-card--empty { padding: var(--space-4); }
+  .week-legend { padding-inline: var(--space-4); margin-bottom: var(--space-4); }
+  .week__val { font-size: 1rem; }
+  .meal { padding: var(--space-2) var(--space-4) var(--space-1); }
+  .entry { column-gap: var(--space-2); }
+  .entry__btn { padding: 0; width: 44px; }
+  .entry__btn-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .entry__btn svg { width: 18px; height: 18px; }
+  .entry__kcal { min-width: 0; }
+  .entry__kcal .num { font-size: 1.45rem; }
+  .jr-actions__clear { margin-left: 0; }
+  .jr-empty { padding: var(--space-6) var(--space-4); }
+  .jr-sum { gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-5); }
+  .sum__big .num { font-size: 3.4rem; }
+  .sum__left { margin-top: 0; }
+  .sum__macros { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); padding-top: var(--space-3); }
+  .macro__row { flex-direction: column; align-items: flex-start; gap: 0; }
+  .sum__src { padding-top: var(--space-3); }
+}
+@media (max-width: 480px) {
+  .meal__head { gap: var(--space-2); }
+  .meal__add { width: 44px; padding: 0; border-radius: 50%; }
+  .meal__add svg { width: 20px; height: 20px; }
+  .meal__add-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 400px) {
+  .entry__input { width: 8rem; }
+}
+@media (pointer: coarse) {
+  .entry__hint { display: none; }
+}
+
+/* ---------- Print: the day's journal on paper ---------- */
+@media print {
+  .daynav .icon-btn, .daynav__today, .jr-add, .jr-actions, .entry__actions, .meal__add, .jr-quick, .sum__src .link-arrow, [aria-labelledby="data-title"] { display: none !important; }
+  /* keep the date on paper, without the arrows */
+  .daynav__pill { border: 0; padding: 0; }
+  .daynav__label { justify-items: start; text-align: left; min-width: 0; padding: 0; }
+  /* paper is narrower than 900px: restore the two-column grid explicitly */
+  .jr { grid-template-columns: minmax(0, 1fr) 20rem; grid-template-areas: "main sum" "main label"; grid-template-rows: auto 1fr; gap: 1rem 1.5rem; padding-bottom: 1rem; }
+  .jr-main { display: block; grid-area: main; }
+  .jr-sum { grid-area: sum; }
+  .jr-label { grid-area: label; }
+  .sum__macros { grid-template-columns: minmax(0, 1fr); }
+  .macro__row { flex-direction: row; }
+  .meal, .jr-sum, .jr-label, .nlabel, .week-card { break-inside: avoid; box-shadow: none; }
+  [aria-labelledby="week-title"] .wrap { break-inside: avoid; }
+  .week-head { break-after: avoid; }
+  .section--alt { background: none; }
+}

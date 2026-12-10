@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Detail makanan — Hi!Cal</title>
+  <meta name="description" content="Kalori, karbohidrat, protein, dan lemak makanan Indonesia per porsi. Atur takarannya sendiri, lihat label gizinya, dan bandingkan dengan makanan lain.">
+  <meta name="theme-color" content="#1d4a31">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <script>(function(){try{var t=JSON.parse(localStorage.getItem('hical.v2.theme')||'null');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}
+  /* font preloads over http(s) only: from file:// Chrome refuses a crossorigin preload (the @font-face rules still load) */
+  if(location.protocol!=='file:')['archivo-latin','jakarta-latin'].forEach(function(n){var l=document.createElement('link');l.rel='preload';l.as='font';l.type='font/woff2';l.crossOrigin='anonymous';l.href='assets/fonts/'+n+'.woff2';document.head.appendChild(l)})})()</script>
+  <link rel="stylesheet" href="assets/css/hical.css">
+  <link rel="stylesheet" href="assets/css/pages/makanan.css">
+  <script defer src="assets/js/data-ref.js"></script>
+  <script defer src="assets/js/data-foods.js"></script>
+  <script defer src="assets/js/data-recipes.js"></script>
+  <script defer src="assets/js/core.js"></script>
+  <script defer src="assets/js/pages/makanan.js"></script>
+</head>
+<body data-page="makanan">
+  <div data-hc="header"></div>
+
+  <main id="main">
+    <div class="wrap fd" data-fd>
+      <nav class="crumbs fd-crumbs" aria-label="Lokasi" data-crumbs></nav>
+
+      <div class="detail fd-detail">
+        <!-- name, photo and portion control -->
+        <div class="fd-top">
+          <header class="fd-head">
+            <p class="eyebrow" data-cat></p>
+            <h1 class="display fd-title" data-name>Detail makanan</h1>
+            <p class="lead fd-lead" data-blurb></p>
+          </header>
+
+          <figure class="media-frame fd-media" data-media hidden></figure>
+
+          <div class="fd-portion" role="group" aria-labelledby="fd-portion-label" aria-describedby="fd-portion-hint" data-portion>
+            <div class="fd-portion__head">
+              <h2 class="eyebrow fd-portion__label" id="fd-portion-label">Takaran</h2>
+              <!-- silent while it updates on every step; one summary goes to [data-portion-live] once the amount settles -->
+              <output class="fd-portion__out" for="fd-g fd-range" aria-live="off" data-portion-out></output>
+            </div>
+            <p class="visually-hidden" aria-live="polite" data-portion-live></p>
+            <p class="field__hint fd-portion__hint" id="fd-portion-hint" data-portion-hint>Pilih porsi atau isi beratnya sendiri. Semua angka di halaman ini ikut menyesuaikan.</p>
+            <div class="chips fd-presets" data-presets></div>
+            <div class="fd-amount">
+              <div class="field fd-amount__num">
+                <label class="field__label" for="fd-g"><span data-g-label>Berat</span><span class="visually-hidden" data-g-unit-sr> dalam gram</span></label>
+                <div class="input-unit">
+                  <!-- a text field, as in the add-to-journal sheet: type=number lets the browser rewrite "1,000" to "1.000"
+                       before makanan.js sees it, so H.parseAmount could not read amounts the same way on every page -->
+                  <input class="input tnum" id="fd-g" type="text" inputmode="numeric" autocomplete="off">
+                  <span class="input-unit__u" aria-hidden="true" data-unit>g</span>
+                </div>
+              </div>
+              <div class="field fd-amount__range">
+                <label class="visually-hidden" for="fd-range" data-range-label>Geser untuk mengubah berat</label>
+                <input id="fd-range" type="range" min="1" max="500" step="1">
+                <div class="fd-amount__scale small" aria-hidden="true"><span data-range-min></span><span data-range-max></span></div>
+              </div>
+              <!-- always present (empty when valid) so the message is announced as it appears; sits under the field on phones -->
+              <p class="field__error fd-portion__error" id="fd-g-error" aria-live="polite" data-g-error></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- live nutrition label (sticky on wide screens) -->
+        <div class="detail__aside fd-aside">
+          <div data-label></div>
+          <button class="btn btn--primary btn--block fd-add" type="button" data-add>
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+            Tambah ke jurnal
+          </button>
+          <p class="fd-source small" data-source></p>
+        </div>
+
+        <!-- context sections -->
+        <div class="fd-rest">
+          <section class="fd-sec" aria-labelledby="fd-day-title">
+            <h2 class="display fd-sec__title" id="fd-day-title">Porsi ini dalam sehari</h2>
+            <div class="fd-day" data-day></div>
+          </section>
+
+          <section class="fd-sec" aria-labelledby="fd-burn-title">
+            <h2 class="display fd-sec__title" id="fd-burn-title">Butuh berapa lama untuk membakarnya?</h2>
+            <p class="fd-sec__intro muted" data-burn-intro></p>
+            <ul class="fd-burn" role="list" data-burn></ul>
+            <div class="note fd-note" data-burn-note></div>
+          </section>
+
+          <section class="fd-sec" aria-labelledby="fd-mix-title">
+            <h2 class="display fd-sec__title" id="fd-mix-title">Komposisi energi</h2>
+            <p class="fd-sec__intro muted" data-mix-text></p>
+            <div class="fd-mix" data-mix></div>
+            <h3 class="eyebrow fd-facts-title" data-facts-title>Per 100 g</h3>
+            <dl class="facts fd-facts" data-facts></dl>
+          </section>
+
+          <section class="fd-sec" aria-labelledby="fd-cmp-title">
+            <h2 class="display fd-sec__title" id="fd-cmp-title">Bandingkan dengan makanan lain</h2>
+            <p class="fd-sec__intro muted">Pilih makanan lain untuk melihat selisih energi, karbohidrat, protein, dan lemaknya.</p>
+            <div class="search search--sm fd-cmp__search">
+              <label class="visually-hidden" for="fd-vs">Cari makanan untuk dibandingkan</label>
+              <div class="search__box">
+                <svg class="search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input class="search__input" id="fd-vs" type="search" placeholder="Cari: nasi putih, tempe goreng…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="80">
+                <button class="search__clear" type="button" aria-label="Hapus pencarian"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+              </div>
+            </div>
+            <div class="fd-cmp__try" data-cmp-try></div>
+            <div class="fd-cmp" data-cmp hidden></div>
+            <p class="visually-hidden" aria-live="polite" data-cmp-live></p>
+          </section>
+
+          <section class="fd-sec" aria-labelledby="fd-recipe-title" data-recipe-sec hidden>
+            <h2 class="display fd-sec__title" id="fd-recipe-title">Masak sendiri di rumah</h2>
+            <p class="fd-sec__intro muted">Gizi resep ini dihitung dari bahan dan takarannya sendiri, jadi angkanya bisa berbeda dari label gizi di halaman ini.</p>
+            <div data-recipe></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <section class="section section--alt fd-similar" aria-labelledby="fd-similar-title" data-similar-sec hidden>
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-head__text">
+            <p class="eyebrow" data-similar-eyebrow></p>
+            <h2 class="display h3" id="fd-similar-title">Makanan serupa</h2>
+          </div>
+          <a class="link-arrow" href="kalori.html" data-similar-all>Lihat semua <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+        <div class="grid-tiles" data-similar></div>
+      </div>
+    </section>
+  </main>
+
+  <div data-hc="footer"></div>
+</body>
+</html>

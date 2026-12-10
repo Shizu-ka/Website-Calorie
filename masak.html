@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Detail resep — Hi!Cal</title>
+  <meta name="description" content="Resep rumahan dengan takaran yang bisa disesuaikan untuk 1–24 porsi, langkah demi langkah dengan timer, mode masak layar penuh, dan info gizi per porsi.">
+  <meta name="theme-color" content="#1d4a31">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <script>(function(){try{var t=JSON.parse(localStorage.getItem('hical.v2.theme')||'null');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}
+  /* font preloads over http(s) only: from file:// Chrome refuses a crossorigin preload (the @font-face rules still load) */
+  if(location.protocol!=='file:')['archivo-latin','jakarta-latin'].forEach(function(n){var l=document.createElement('link');l.rel='preload';l.as='font';l.type='font/woff2';l.crossOrigin='anonymous';l.href='assets/fonts/'+n+'.woff2';document.head.appendChild(l)})})()</script>
+  <link rel="stylesheet" href="assets/css/hical.css">
+  <link rel="stylesheet" href="assets/css/pages/masak.css">
+  <script defer src="assets/js/data-ref.js"></script>
+  <script defer src="assets/js/data-foods.js"></script>
+  <script defer src="assets/js/data-recipes.js"></script>
+  <script defer src="assets/js/core.js"></script>
+  <script defer src="assets/js/pages/masak.js"></script>
+</head>
+<body data-page="masak">
+  <div data-hc="header"></div>
+
+  <main id="main">
+    <div data-recipe>
+      <noscript>
+        <div class="wrap section">
+          <div class="empty">
+            <p class="empty__title">Halaman resep butuh JavaScript</p>
+            <p class="muted">Aktifkan JavaScript di peramban kamu untuk melihat bahan, langkah, dan info gizinya.</p>
+            <a class="btn btn--primary" href="resep.html">Lihat semua resep</a>
+          </div>
+        </div>
+      </noscript>
+    </div>
+  </main>
+
+  <div data-hc="footer"></div>
+</body>
+</html>

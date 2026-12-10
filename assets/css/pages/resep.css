@@ -1,0 +1,136 @@
+/* Hi!Cal v2 — recipe list (resep.html) */
+
+/* page head */
+.rhead { display: grid; gap: var(--space-3); }
+.rhead .lead { margin-top: 0; }
+.rhead__title { max-width: 14ch; }
+
+/* featured recipe: wide horizontal card, whole card clickable via the one link */
+.rfeature { padding-bottom: var(--space-4); }
+/* until resep.js renders the card (late on a first visit over slow data), an empty card of
+   about its size holds the space, so the list below doesn't jump; the pick changes daily,
+   so the heights are typical values, not exact */
+[data-featured]:empty::before {
+  content: ""; display: block; height: 40rem;
+  background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-lg);
+}
+.feature {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-lg); overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.2s;
+}
+.feature:hover, .feature:focus-within { border-color: var(--ink); box-shadow: var(--shadow-2); }
+.feature__media { position: relative; min-height: 26rem; background: var(--daun-700); overflow: hidden; }
+.feature__media > picture, .feature__media > .rcover { position: absolute; inset: 0; }
+.feature__media img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s var(--ease); }
+.feature:hover .feature__media img { transform: scale(1.03); }
+.feature__body { display: grid; align-content: center; gap: var(--space-4); padding: clamp(1.5rem, 0.75rem + 3vw, 3.25rem); }
+.feature__kicker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.feature__kicker .badge { font-size: var(--step--1); padding: 0.2rem 0.7rem; }
+.feature__title { font-size: var(--step-4); }
+.feature__intro { color: var(--ink-2); max-width: 52ch; }
+.feature__facts {
+  display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-6);
+  padding-top: var(--space-4); margin-top: var(--space-1); border-top: 1px solid var(--line);
+}
+.feature__facts > div { display: grid; gap: var(--space-1); }
+.feature__facts dt { font-size: var(--step--2); }
+.feature__facts dd { margin: 0; font-weight: 700; font-size: 0.95rem; white-space: nowrap; }
+.feature__facts .num { font-size: 2.6rem; margin-right: 0.1rem; }
+/* static, not the shared .link-arrow's relative, so the ::after below stretches over the
+   whole .feature card; it is the touch area, so the shared ::before hit area isn't needed */
+.feature__link { justify-self: start; margin-top: var(--space-2); position: static; }
+.feature__link::before { content: none; }
+.feature__link::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: var(--r-lg); }
+.feature__link:focus-visible { outline: none; }
+.feature__link:focus-visible::after { outline: 3px solid var(--focus); outline-offset: -4px; }
+
+/* list head + finder */
+.rlist__head { display: grid; gap: var(--space-2); margin-bottom: var(--space-5); }
+.finder { display: grid; gap: var(--space-5); padding-bottom: var(--space-5); border-bottom: 1px solid var(--line); }
+.finder__search { max-width: 44rem; }
+.finder__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-5) var(--space-7); }
+.finder__group { display: grid; gap: var(--space-2); min-width: 0; }
+.finder__label { font-size: var(--step--2); }
+/* resep.js fills the chip rows: hold one chip's height so the filters don't jump when it runs late,
+   and the rows' typical widths, so "Total waktu" and the sort select don't slide sideways */
+.finder .chips:empty { min-height: 44px; }
+.finder [data-quick-host]:empty { min-width: 8.4rem; }
+@media (min-width: 961px) { .finder [data-levels]:empty { min-width: 27.6rem; } }
+.chip__icon { width: 16px; height: 16px; flex: none; }
+.finder__sort { margin-left: auto; }
+/* .select--pill like the chips beside it; 44px to match them; text and chevron inset from the curve */
+.finder__sort .select { width: auto; min-width: 13.5rem; min-height: 44px; padding-left: 1.15rem; background-position: right 1rem center; }
+
+/* results */
+.results-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  min-height: 44px; margin: var(--space-4) 0 var(--space-5);
+}
+.results-count { flex: 1 1 auto; min-width: 0; color: var(--ink-2); font-size: 0.95rem; line-height: 1.45; }
+.results-count b { color: var(--ink); font-weight: 800; }
+.results-bar__reset { flex: none; gap: 0.35rem; }
+.results-bar__reset svg { width: 16px; height: 16px; }
+/* until resep.js fills the list, keep the closing note out of the first screen, so a tall
+   window doesn't see it pushed away when the cards arrive */
+.rlist [data-results]:empty { min-height: 100vh; }
+/* empty state: the count is screen-reader only, so the bar collapses and the card moves up */
+.results-bar.is-empty { min-height: 0; margin: 0 0 var(--space-6); }
+
+/* ingredient hint on a card */
+.rcard__hint { align-self: flex-start; gap: 0.4rem; margin-block: 0.1rem; padding: 0.25rem 0.7rem; font-size: var(--step--1); font-weight: 600; line-height: 1.35; }
+.rcard__hint svg { width: 14px; height: 14px; flex: none; }
+.rcard__hint mark { background: transparent; color: inherit; font-weight: 800; }
+
+.empty__text { max-width: 46ch; }
+
+/* closing note */
+.rnote { display: grid; gap: var(--space-5); border-top: 2px solid var(--ink); padding-top: var(--space-5); }
+.rnote__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--space-6); align-items: start; }
+.rnote__lead { font-family: var(--font-display); font-weight: 700; font-size: var(--step-2); line-height: 1.15; letter-spacing: -0.01em; max-width: 22ch; }
+.rnote__text { display: grid; gap: var(--space-3); max-width: 60ch; }
+.rnote__text .link-arrow { justify-self: start; margin-top: var(--space-2); }
+
+@media (max-width: 960px) {
+  /* filters no longer fit one line: level chips on top, time + sort share the next row
+     (instead of the sort select wrapping alone to the right) */
+  .finder__row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4) var(--space-6); align-items: end; }
+  .finder__row > :first-child { grid-column: 1 / -1; }
+  .finder__sort { margin-left: 0; justify-self: start; }
+  /* the text column is narrower here, so the two-column card runs taller */
+  [data-featured]:empty::before { height: 44rem; }
+}
+@media (max-width: 900px) {
+  .feature { grid-template-columns: 1fr; }
+  .feature__media { min-height: 0; aspect-ratio: 16 / 10; }
+  /* one column: the 16:10 photo (a % padding follows the width) plus the text block */
+  [data-featured]:empty::before { box-sizing: content-box; height: 29.5rem; padding-top: 62.5%; }
+  .rnote__grid { grid-template-columns: 1fr; gap: var(--space-4); }
+}
+@media (max-width: 640px) {
+  .finder__row { gap: var(--space-4); }
+  .finder .chip { padding-inline: 0.8rem; }
+  .finder [data-quick-host]:empty { min-width: 8.1rem; }
+  .finder__sort { justify-self: stretch; }
+  .finder__sort .select { width: 100%; min-width: 0; }
+  .feature__intro { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
+  .feature__body { padding: var(--space-5) clamp(1.1rem, 0.6rem + 2vw, 1.5rem) var(--space-5); }
+  .feature__facts { gap: var(--space-3) var(--space-5); }
+  .feature__facts .num { font-size: 2.1rem; }
+  .feature__facts dd { font-size: 0.9rem; }
+  [data-featured]:empty::before { height: 27.5rem; }
+}
+@media (max-width: 480px) {
+  /* four level chips don't fit one row on phones: a tidy 2 × 2 instead of 3 + 1 */
+  .finder [data-levels] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finder [data-levels] .chip { justify-content: center; }
+  .finder [data-levels]:empty { min-height: calc(88px + var(--space-2)); }
+}
+@media (max-width: 374px) {
+  /* half a row is too narrow for the sort labels ("Waktu tersingkat" was cut at 360px):
+     the select gets its own full-width row under the time chip */
+  .finder__row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feature:hover .feature__media img { transform: none; }
+}

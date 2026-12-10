@@ -1,0 +1,193 @@
+/* Hi!Cal v2 — kalori (food database) */
+
+/* ---------- Page head ---------- */
+.kt-head { padding-bottom: var(--space-5); }
+.kt-head__title { margin-top: var(--space-3); }
+.kt-head .lead { max-width: 52ch; }
+
+/* ---------- Toolbar ---------- */
+.kt-bar { position: relative; z-index: 30; background: var(--bg); }
+.kt-sentinel { height: 1px; margin-bottom: -1px; }
+.kt-bar__inner { display: grid; gap: var(--space-3); padding-block: var(--space-3); }
+.kt-bar__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+
+.kt-search { flex: 1 1 16rem; min-width: 0; }
+.kt-search .search__input { min-height: 52px; font-size: 1rem; text-overflow: ellipsis; }
+
+.kt-sort { position: relative; flex: none; }
+.kt-sort__label { position: absolute; left: 1.15rem; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: var(--step--2); color: var(--ink-3); }
+.kt-sort__select { width: 16.75rem; min-height: 52px; padding-left: 5.4rem; } /* pill shape + weight: .select--pill */
+
+.kt-fs { border: 0; margin: 0; padding: 0; min-width: 0; flex: none; }
+
+/* kalori.js fills the chips after first paint: hold one chip row so the results don't jump down (CLS) */
+.kt-cats { min-height: 44px; }
+/* tablet widths: the 8 chips take two rows (one row from 1005px, measured); only while empty, so it never leaves a gap */
+@media (min-width: 600px) and (max-width: 1004px) {
+  .kt-cats:empty { min-height: calc(2 * 44px + var(--space-2)); }
+}
+.kt-cats .chip.is-zero:not([aria-pressed="true"]) { color: var(--ink-3); border-color: var(--line); }
+
+/* sticky under the site header only where there is room for it */
+@media (min-width: 1024px) and (min-height: 700px) {
+  .kt-bar { position: sticky; top: var(--header-h); transition: box-shadow 0.2s; }
+  .kt-bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line); opacity: 0; transition: opacity 0.2s; }
+  .kt-bar.is-stuck { box-shadow: var(--shadow-1); }
+  .kt-bar.is-stuck::after { opacity: 1; }
+}
+
+@media (max-width: 1023px) {
+  .kt-search { flex-basis: 100%; }
+}
+
+@media (max-width: 599px) {
+  .kt-bar__inner, .kt-bar__row { gap: var(--space-2); }
+  .kt-sort { flex: 1 1 100%; }
+  .kt-sort__select { width: 100%; }
+  .kt-fs { flex: 1 1 auto; }
+  .kt-fs .seg { display: flex; flex-wrap: nowrap; }
+  .kt-fs .seg label { flex: 1 1 auto; justify-content: center; padding: 0 0.7rem; white-space: nowrap; }
+  /* category chips scroll sideways, edge to edge, instead of stacking four rows deep */
+  .kt-cats {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+    margin-inline: calc(-1 * var(--gutter)); padding: 6px var(--gutter); min-height: calc(44px + 12px);
+    scrollbar-width: none; scroll-padding-inline: var(--gutter);
+  }
+  .kt-cats::-webkit-scrollbar { display: none; }
+  .kt-cats .chip { flex: none; }
+}
+
+/* ---------- Results ---------- */
+.kt-results { padding-block: var(--space-4) var(--space-8); }
+/* count and reset share one row; the count wraps first. The reset is the same outlined pill with ✕ as on resep */
+.kt-results__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 44px; margin-bottom: var(--space-4); }
+.kt-count { flex: 1 1 auto; color: var(--ink-2); font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.kt-count b { color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
+.kt-reset { flex: none; gap: 0.35rem; }
+.kt-reset svg { width: 16px; height: 16px; }
+/* until kalori.js renders the list, hold space for it so the note below isn't painted in view and then
+   pushed off screen (CLS on a slow first visit) */
+.kt-results [data-results]:empty { min-height: 60vh; }
+
+/* ---------- Cards ---------- */
+.kt-grid { list-style: none; margin: 0; padding: 0; }
+.kt-item { position: relative; display: grid; transition: transform 0.2s var(--ease); }
+.kt-item > .tile { height: 100%; }
+.kt-item .tile:hover { transform: none; box-shadow: none; }
+.kt-item:hover { transform: translateY(-2px); }
+.kt-item:hover > .tile { border-color: var(--ink); box-shadow: var(--shadow-2); }
+.kt-notch { float: right; width: 1.9rem; height: 1px; }
+/* Where subgrid is supported, the tiles in one grid row share row lines, so category, name, kcal and
+   serving sit level across the row however names and servings wrap (5 rows: cat, name, kcal, serving, bar). */
+@supports (grid-template-rows: subgrid) {
+  .kt-grid { row-gap: 0; }
+  .kt-item { grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; margin-bottom: var(--space-4); }
+  .kt-item > .tile { grid-row: 1 / -1; grid-template-rows: subgrid; height: auto; }
+  @media (max-width: 560px) { .kt-item { margin-bottom: var(--space-3); } }
+}
+
+.kt-add {
+  position: absolute; top: 0.35rem; right: 0.35rem; z-index: 1;
+  width: 44px; height: 44px; display: grid; place-items: center;
+  padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink-2);
+}
+.kt-add::before {
+  content: ""; position: absolute; inset: 6px; border-radius: var(--r-pill);
+  border: 1.5px solid var(--line-2); background: var(--surface);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.kt-add svg { position: relative; width: 17px; height: 17px; }
+.kt-add:hover { color: var(--accent-ink); }
+.kt-add:hover::before { background: var(--accent); border-color: var(--accent); }
+.kt-add:focus-visible { border-radius: var(--r-pill); outline-offset: -2px; }
+
+/* ---------- Table ---------- */
+/* position: relative makes the wrapper the containing block of the visually-hidden
+   spans inside the table, so they scroll with it instead of widening the page */
+.kt-table-wrap { position: relative; overflow-x: auto; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r-lg); }
+.kt-table-wrap:focus-visible { outline-offset: 2px; border-radius: var(--r-lg); }
+.kt-table { width: 100%; font-size: 0.95rem; }
+.kt-table th, .kt-table td { padding: 0.3rem 1rem; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); background: var(--surface); }
+.kt-table tbody tr:last-child > * { border-bottom: 0; }
+.kt-table tbody tr:hover > * { background: var(--surface-2); }
+.kt-table thead th {
+  padding-block: 0.35rem; white-space: nowrap; border-bottom: 1.5px solid var(--line-2);
+  font-family: var(--font-display); font-stretch: 80%; font-weight: 700; font-size: var(--step--1);
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2);
+}
+.kt-table thead th:first-child, .kt-table tbody th { padding-left: 1.25rem; }
+.kt-table .kt-n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kt-th {
+  display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; padding: 0 0.4rem; margin-inline: -0.4rem;
+  border: 0; background: transparent; color: inherit; border-radius: var(--r-sm);
+  font: inherit; letter-spacing: inherit; text-transform: inherit;
+}
+.kt-th:hover { color: var(--ink); }
+.kt-th__icon { width: 15px; height: 15px; flex: none; opacity: 0; transition: transform 0.15s var(--ease), opacity 0.15s; }
+.kt-th:hover .kt-th__icon, .kt-th:focus-visible .kt-th__icon { opacity: 0.45; }
+.kt-th.is-sorted { color: var(--ink); }
+.kt-th.is-sorted .kt-th__icon { opacity: 1; }
+.kt-th.is-asc .kt-th__icon { transform: rotate(180deg); }
+.kt-dot { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+/* "KARBOHIDRAT" in the column head where the table has room; below 1200px "KARBO", which would otherwise
+   make the table scroll sideways at 1024–1040px. The long word stays the button's accessible name. */
+.kt-short { display: none; }
+@media (max-width: 1199px) {
+  .kt-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .kt-short { display: inline; }
+}
+
+.kt-c-name { font-weight: 400; }
+.kt-c-name__sub { display: none; }
+.kt-c-name a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-decoration: none; line-height: 1.25; }
+.kt-c-name a:hover { text-decoration: underline; }
+.kt-c-portion { color: var(--ink-2); font-size: var(--step--1); line-height: 1.35; min-width: 9rem; }
+.kt-c-kcal .num { font-size: 1.55rem; line-height: 1; }
+.kt-u { color: var(--ink-3); }
+.kt-c-act { width: 1%; text-align: right; padding-right: 0.75rem !important; }
+/* quiet until the row is in play, so 50 identical buttons don't shout */
+.kt-row-add { --btn-bg: transparent; --btn-border: transparent; --btn-ink: var(--ink-2); }
+.kt-table tbody tr:hover .kt-row-add, .kt-row-add:focus-visible { --btn-bg: var(--surface); --btn-border: var(--line-2); --btn-ink: var(--ink); }
+.kt-table tbody tr .kt-row-add:hover { --btn-border: var(--ink); --btn-ink: var(--ink); }
+
+@media (max-width: 760px) {
+  .kt-table { min-width: 41rem; font-size: 0.92rem; }
+  .kt-table th, .kt-table td { padding-inline: 0.75rem; }
+  /* the food name stays put while the numbers scroll sideways */
+  .kt-table .kt-c-name { position: sticky; left: 0; z-index: 1; min-width: 9rem; max-width: 10.5rem; box-shadow: 1px 0 0 var(--line); }
+  .kt-table thead th:first-child, .kt-table tbody th { padding-left: 0.9rem; }
+  /* Energi comes into view first: the serving moves under the name */
+  .kt-table .kt-c-portion { display: none; }
+  .kt-table tbody .kt-c-name { padding-block: 0.6rem; }
+  .kt-c-name a { display: block; min-height: 0; }
+  .kt-c-name a::after { content: ""; position: absolute; inset: 0; } /* whole cell is the link's touch target */
+  .kt-c-name__sub { display: block; margin-top: 0.15rem; font-size: var(--step--2); line-height: 1.35; color: var(--ink-2); }
+}
+
+/* ---------- Empty state & note ---------- */
+.kt-empty { margin-top: var(--space-3); }
+/* a pasted URL or a long run of letters must wrap, not widen the page */
+.kt-empty .empty__title, .kt-empty .muted { max-width: 100%; overflow-wrap: anywhere; }
+.kt-empty .muted { max-width: 44ch; }
+.kt-sugg { justify-content: center; list-style: none; margin: 0; padding: 0; }
+.kt-empty__actions { justify-content: center; margin-top: var(--space-2); }
+.kt-note { margin-top: var(--space-6); max-width: 46rem; }
+
+@media (max-width: 560px) {
+  /* two narrow columns: the name keeps its full first line, so the + sits up on the category row
+     (centred on it) as a smaller disc, and the name steps down a little to clear it */
+  .kt-notch { display: none; }
+  .kt-add { top: 0.1rem; right: 0.1rem; }
+  .kt-add::before { inset: 8px; }
+  .kt-add svg { width: 15px; height: 15px; }
+  .kt-item .tile__name { margin-top: 0.25rem; }
+}
+/* fallback without subgrid: the kcal row is bottom-aligned, so a two-line serving keeps most rows level */
+@supports not (grid-template-rows: subgrid) {
+  @media (max-width: 560px) { .kt-grid:not(.is-per100) .tile__portion { min-height: 2.7em; } }
+}
+
+@media print {
+  .kt-add, .kt-c-act, .kt-reset { display: none !important; }
+  .kt-table-wrap { overflow: visible; border: 0; }
+}

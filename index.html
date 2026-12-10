@@ -1,312 +1,122 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hi!Cal | Home</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
-    <link rel="stylesheet" href="./src/css/style.css">
-    
-  </head>
-  <body>
-    
-    <!-- Navbar -->
-   <header>
-    <nav class="navbar navbar-expand-lg fixed-top" >
-        <div class="container">
-            <a class="navbar-brand" href="index.html"><span class="text-warning">Hi!</span><span class="text-muted">Cal</span></a>
-          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
-          </button>
-          <div class="collapse navbar-collapse" id="navbarSupportedContent">
-            <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
-              <li class="nav-item">
-                <a class="nav-link text-muted" href="./page/calories.html">Calories</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link text-muted" href="./page/recipe.html">Recipe</a>
-              </li>
-            </ul>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hi!Cal — Kalori makanan Indonesia &amp; resep rumahan</title>
+  <meta name="description" content="Cari kalori makanan Indonesia, hitung kebutuhan energi harian, catat jurnal makan, dan masak resep rumahan dengan info gizi per porsi.">
+  <meta name="theme-color" content="#1d4a31">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <script>(function(){try{var t=JSON.parse(localStorage.getItem('hical.v2.theme')||'null');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}
+  /* font preloads over http(s) only: from file:// Chrome refuses a crossorigin preload (the @font-face rules still load) */
+  if(location.protocol!=='file:')['archivo-latin','jakarta-latin'].forEach(function(n){var l=document.createElement('link');l.rel='preload';l.as='font';l.type='font/woff2';l.crossOrigin='anonymous';l.href='assets/fonts/'+n+'.woff2';document.head.appendChild(l)})})()</script>
+  <link rel="stylesheet" href="assets/css/hical.css">
+  <link rel="stylesheet" href="assets/css/pages/home.css">
+  <script defer src="assets/js/data-ref.js"></script>
+  <script defer src="assets/js/data-foods.js"></script>
+  <script defer src="assets/js/data-recipes.js"></script>
+  <script defer src="assets/js/core.js"></script>
+  <script defer src="assets/js/pages/home.js"></script>
+</head>
+<body data-page="home">
+  <div data-hc="header"></div>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero__grid">
+        <div>
+          <p class="eyebrow">Kalori makanan Indonesia</p>
+          <h1 class="display h1 hero__title" id="hero-title">Berapa kalori di <em>piringmu</em>?</h1>
+          <p class="hero__lead">Ketik makanan yang sedang kamu santap, dari nasi goreng sampai es kopi susu. Angkanya langsung muncul, lengkap dengan karbohidrat, protein, dan lemaknya.</p>
+          <form class="hero__search search" role="search" action="kalori.html" method="get">
+            <label class="visually-hidden" for="hero-q">Cari makanan</label>
+            <div class="search__box">
+              <svg class="search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input class="search__input" id="hero-q" name="q" type="search" placeholder="Cari: rendang, bakso…" data-hc-search>
+              <span class="search__kbd" aria-hidden="true">/</span>
+              <button class="search__clear" type="button" aria-label="Hapus pencarian"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+          </form>
+          <div class="hero__try" data-try-list>
+            <span>Coba:</span>
           </div>
         </div>
-      </nav>
-   </header>
 
-
-<!-- Carousel -->
-<div id="carouselExampleCaptions" class="carousel slide" data-bs-ride="false">
-    <div class="carousel-indicators">
-      <button type="button" data-bs-target="#carouselExampleCaptions" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Slide 1"></button>
-      <button type="button" data-bs-target="#carouselExampleCaptions" data-bs-slide-to="1" aria-label="Slide 2"></button>
-    </div>
-    <div class="carousel-inner">
-      <div class="carousel-item active">
-        <img src="./img/carousel1.jpg" class="d-block w-100" alt="...">
-        <div class="carousel-caption ">
-          <h5>Check Kalori Yuk</h5>
-          <p>Cari tahu berapa banyak kalori yang masuk kedalam tubuhmu.</p>
-          <a class="btn btn-primary mt-3" href="./page/calories.html" role="button">Mulai Disini</a>
+        <div class="hero__label">
+          <div data-hero-label></div>
+          <div class="hero__label-cap" data-hero-cap></div>
+          <button type="button" class="btn btn--ghost btn--sm hero__label-toggle" data-hero-toggle aria-pressed="false" hidden></button>
         </div>
       </div>
-      <div class="carousel-item">
-        <img src="./img/carousel2.jpg" class="d-block w-100" alt="...">
-        <div class="carousel-caption ">
-          <h5>Resep Makanan</h5>
-          <p>Buat makanan lezat dirumah </p>
-          <a class="btn btn-primary mt-3" href="./page/recipe.html" role="button">Mulai Disini</a>
+    </section>
+
+    <section class="section hero__after" aria-labelledby="pop-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-head__text">
+            <p class="eyebrow">Yang biasa disantap</p>
+            <h2 class="display h2" id="pop-title">Makanan <span class="nw">sehari-hari</span>, dalam angka</h2>
+          </div>
+          <a class="link-arrow" href="kalori.html" data-all-foods>Lihat semua makanan <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+        <div class="grid-tiles" data-popular></div>
+        <div class="recent" data-recent hidden>
+          <h3 class="eyebrow">Terakhir kamu lihat</h3>
+          <div class="chips" data-recent-list></div>
         </div>
       </div>
-    </div>
-    <button class="carousel-control-prev" type="button" data-bs-target="#carouselExampleCaptions" data-bs-slide="prev">
-      <span class="carousel-control-prev-icon" aria-hidden="true"></span>
-      <span class="visually-hidden">Previous</span>
-    </button>
-    <button class="carousel-control-next" type="button" data-bs-target="#carouselExampleCaptions" data-bs-slide="next">
-      <span class="carousel-control-next-icon" aria-hidden="true"></span>
-      <span class="visually-hidden">Next</span>
-    </button>
-  </div>
+    </section>
 
-
-  <!-- about section -->
-
-  <section id="about" class="about section-padding">
-    <div class="container">
-      <div class="row">
-        <div class="col-lg-4 col-md-12 col-12">
-          <div class="about-img">
-            <img src="./img/about.jpg" class="img-fluid" alt="">
+    <section class="section section--alt" aria-labelledby="need-title">
+      <div class="wrap need">
+        <div class="need__text">
+          <p class="eyebrow">Kebutuhan harian</p>
+          <h2 class="display h2" id="need-title">2.150&nbsp;kkal itu rata-rata. Kamu?</h2>
+          <p class="lead">Label gizi di kemasan memakai 2.150&nbsp;kkal sebagai acuan. Kebutuhanmu bisa jauh berbeda, tergantung usia, tinggi, berat, dan seberapa aktif kamu. Hitung sekali, lalu semua label di Hi!Cal menyesuaikan dengan targetmu.</p>
+          <div class="cluster" style="--cluster-gap: .75rem; margin-top: 1.5rem">
+            <a class="btn btn--primary" href="kalkulator.html" data-need-cta>Hitung kebutuhanmu</a>
+            <a class="btn" href="jurnal.html">Buka jurnal</a>
           </div>
         </div>
-        <div class="col-lg-8 col-md-12 col-12 ps-lg-5 mt-md-5">
-          <div class="about-text text-primary">
-            <h2>
-              Apasih Kalori itu?
-            </h2>
-            <p style="color:white">
-              Kalori merupakan nilai atau satuan yang menunjukkan seberapa banyak jumlah energi yang bisa diperoleh dari makanan dan minuman. Oleh karena itu, penting untuk selalu memenuhi kebutuhan kalori setiap harinya agar Anda lebih bersemangat saat beraktivitas.
-            </p>
-            <a class="btn btn-primary mt-3" href="./page/calories.html" role="button">Lihat Kalori</a>
-          </div>
-        </div>
+        <div class="need__panel" data-need-panel></div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- Service Section -->
-  <section id="services" class="services section-padding">
-    <div class="container">
-      <div class="row">
-        <div class="col-md-12">
-          <div class="section-header text-center text-primary pb-5">
-            <h2>
-              Our Services
-            </h2>
-            <p style="color:white;">
-              Hi!Cal adalah perusahaan yang bergerak di bidang kuliner.<br> Berikut merupakan layanan yang kami sediakan.
-            </p>
+    <section class="section" aria-labelledby="recipe-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="section-head__text">
+            <p class="eyebrow">Resep rumahan</p>
+            <h2 class="display h2" id="recipe-title">Masak sendiri, tahu angkanya</h2>
+            <p class="muted">Setiap resep punya info gizi per porsi, takaran yang bisa disesuaikan, dan mode masak langkah demi langkah.</p>
           </div>
+          <a class="link-arrow" href="resep.html">Lihat semua resep <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
-        <div class="row">
-          <div class="col-12 col-md-12 col-lg-4">
-            <div class="card text-white text-center bg-dark pb-2">
-              <div class="card-body">
-                <i class="bi bi-back"></i>
-                <h3 class="card-title text-primary">
-                  Kualitas Terbaik
-                </h3>
-                <p class="lead">
-                  Kami memastikan resep yang ada pada website kami memiliki kualitas terbaik. Kami memiliki tim yang bekerja untuk melakukan verifikasi terhadap resep-resep yang di inputkan oleh user.
-                </p>
-                <a class="btn btn-primary mt-3" href="./page/calories.html" role="button">Lihat Kalori</a>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 col-md-12 col-lg-4">
-            <div class="card text-white text-center bg-dark pb-2">
-              <div class="card-body">
-                <i class="bi bi-back"></i>
-                <h3 class="card-title text-primary">
-                  Informasi Akurat
-                </h3>
-                <p class="lead">
-                  Kami memastikan informasi yang kami sediakan di dalam website adalah benar dan akurat. Informasi-informasi yang kami sediakan bersumber dari website-website gizi terpercaya.
-                </p>
-                <a class="btn btn-primary mt-3" href="./page/calories.html" role="button">Lihat Kalori</a>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 col-md-12 col-lg-4">
-            <div class="card text-white text-center bg-dark pb-2">
-              <div class="card-body">
-                <i class="bi bi-back"></i>
-                <h3 class="card-title text-primary">
-                  Costumer Service
-                </h3>
-                <p class="lead">
-                  Kami menyediakan layanan costumer service yang bekerja sejak pukul 10 AM sampai 5 PM setiap hari. Kami memastikan setiap pengunjung dapat mendapatkan informasi yang mereka inginkan jika ada masalah.
-                <a class="btn btn-primary mt-3" href="./page/calories.html" role="button">Lihat Kalori</a>
-              </div>
-            </div>
-          </div>
-        </div>
+        <div class="grid-cards" data-recipes></div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- new section -->
-  <section id="portfolio" class="potfolio section-padding">
-    <div class="container">
-      <div class="row">
-        <div class="col-md-12">
-          <div class="section-header text-center text-primary pb-5">
-            <h2>
-              Kalori Makanan Harian
-            </h2>
-            <p style="color:white;">
-              Cari tahu berapa besar kalorie pada makanan anda.<br> Cukup masukkan nama makanan pada input di bawah.
-            </p>
-            <div class="input-group mb-3">
-              <input type="text" class="form-control" placeholder="Cari Tahu Kalori" aria-label="Cari Tahu Kalori" aria-describedby="basic-addon2">
-              <div class="input-group-append">
-                <span onclick="window.location.href='./page/gado.html'" class="input-group-text" id="basic-addon2">search</span>
-              </div>
-            </div>
-            
+    <section class="section section--tight" aria-labelledby="method-title">
+      <div class="wrap"><div class="method">
+        <h2 class="eyebrow" id="method-title">Dari mana angkanya?</h2>
+        <div class="method__grid">
+          <div>
+            <h3 class="title">Tabel komposisi pangan</h3>
+            <p class="muted">Nilai gizi sebagian besar diambil dari TKPI Kemenkes RI dan USDA FoodData Central; beberapa makanan memakai label kemasan atau FatSecret. Sumber tiap makanan tercantum di halaman detailnya.</p>
+          </div>
+          <div>
+            <h3 class="title">Format label BPOM</h3>
+            <p class="muted">Persen AKG memakai Acuan Label Gizi BPOM, sama seperti label di kemasan yang kamu temui di minimarket.</p>
+          </div>
+          <div>
+            <h3 class="title">Tersimpan di perangkatmu</h3>
+            <p class="muted">Jurnal dan profilmu disimpan di peramban ini saja. Tidak ada akun, tidak ada yang dikirim ke server.</p>
           </div>
         </div>
-       
-        <div class="row">
-          <div class="col-12 col-md-12 col-lg-4">
-            <div class="card text-center bg-primary pb-2">
-              <div class="card-body text-white">
-                <div class="img-area mb-4">
-                  <img src="./img/section-pizza.jpg" alt="" class="img-fluid">
-                </div>
-                <h3 class="card-title text-primary">Pizza</h3>
-                <p class="lead">
-                  Di dalam pizza terdapat kandungan vitamin C dan vitamin A –terutama pizza jenis sayuran. Dalam sepotong pizza pepperoni dan keju mengandung 250 kalori –lebih tinggi jika dibandingkan pizza sayuran, yaitu sebanyak 200 kalori.
-                </p>
-                <a class="btn btn-primary mt-3" href="./page/pizza.html" role="button">Selengkapnya</a>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 col-md-12 col-lg-4">
-            <div class="card text-center bg-primary pb-2">
-              <div class="card-body text-white">
-                <div class="img-area mb-4">
-                  <img src="./img/section-gado.jpg" alt="" class="img-fluid">
-                </div>
-                <h3 class="card-title text-primary">Gado-Gado</h3>
-                <p class="lead">
-                  Di dalam setiap 100 gram "Gado-gado" mengandung 301 mg kalsium, 6,1 gram protein, 7,5 mg besi dan 135 mg fosfor. Jika dihitung secara total Gado-Gado bisa mengandung hingga 312 kalori lohhh.... Sedikit lebih tinggi dari pizza.
-                </p>
-                <a class="btn btn-primary mt-3" href="./page/gado.html" role="button">Selengkapnya</a>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 col-md-12 col-lg-4">
-            <div class="card text-center bg-primary pb-2">
-              <div class="card-body text-white">
-                <div class="img-area mb-4">
-                  <img src="./img/section-rendang.jpg" alt="" class="img-fluid">
-                </div>
-                <h3 class="card-title text-primary">Rendang</h3>
-                <p class="lead">
-                  Di dalam setiap 100 gram "Rendang sapi, masakan" mengandung 474 mg kalsium, 22,6 gram protein, 14,9 mg besi dan 211 mg fosfor. Jika dihitung secara total Gado-Gado bisa mengandung hingga 545 kalori lohhh.... Jauh lebih tinggi dari pizza dan gado-gado.
-                </p>
-                <a class="btn btn-primary mt-3" href="./page/rendang.html" role="button">Selengkapnya</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
+      </div></div>
+    </section>
+  </main>
 
-  
-  <!-- new section 2 -->
-  <section id="portfolio2" class="potfolio section-padding">
-    <div class="container">
-      <div class="row">
-        <div class="col-md-12">
-          <div class="section-header text-center text-primary pb-5">
-            <h2>
-              Resep Makanan
-            </h2>
-            <p style="color:white;">
-              Temukan berbagai resep makanan dari berbagai belahan dunia.<br> Kami hadir untuk membuat masak sehari-hari makin menyenangkan
-            </p>
-            <div class="input-group mb-3">
-              <input type="text" class="form-control" placeholder="Cari Tahu Resep" aria-label="Cari Resep" aria-describedby="basic-addon2">
-              <div class="input-group-append">
-                <span onclick="window.location.href='./page/pizzaRecipe.html'" class="input-group-text" id="basic-addon2">search</span>
-              </div>
-            </div>
-            
-          </div>
-        </div>
-       
-        <div class="row">
-          <div class="col-12 col-md-12 col-lg-4">
-            <div class="card text-center bg-primary pb-2">
-              <div class="card-body text-white">
-                <div class="img-area mb-4">
-                  <img src="./img/section-pizza.jpg" alt="" class="img-fluid">
-                </div>
-                <h3 class="card-title text-primary">Pizza</h3>
-                <p class="lead">
-                  Pizza bisa menjadi menu makan baru di meja keluarga Anda. Resep pizza terdiri dari beragam variasi yang enak. Pizza pun tak hanya bisa dibuat dengan cara dipanggang dengan oven. Faktanya, pizza teflon sedang populer belakangan ini.
-                </p>
-                <a class="btn btn-primary mt-3" href="./page/pizzaRecipe.html" role="button">Selengkapnya</a>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 col-md-12 col-lg-4">
-            <div class="card text-center bg-primary pb-2">
-              <div class="card-body text-white">
-                <div class="img-area mb-4">
-                  <img src="./img/section-gado.jpg" alt="" class="img-fluid">
-                </div>
-                <h3 class="card-title text-primary">Gado-Gado</h3>
-                <p class="lead">
-                  Makanan khas #IndonesiaBanget yang merepresentasikan keragaman sumber bahan makanan Nusantara. Isinya tahu, sayur, kuah kacang, telur dan masih banyak lagi. Reputasinya sampai mendunia. Yuk bikin gado-gado Homemade yang gampang banget!
-                </p>
-                <a class="btn btn-primary mt-3" href="./page/gadoRecipe.html" role="button">Selengkapnya</a>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 col-md-12 col-lg-4">
-            <div class="card text-center bg-primary pb-2">
-              <div class="card-body text-white">
-                <div class="img-area mb-4">
-                  <img src="./img/section-rendang.jpg" alt="" class="img-fluid">
-                </div>
-                <h3 class="card-title text-primary">Rendang</h3>
-                <p class="lead">
-                  Yakin deh pasti banyak Nutrisier yang suka banget makan rendang, kan. Rendang makanan khas padang ini ditemenin sama nasi hangat aja wiiiih rasanya nikmat banget apalagi dimakan sama teh dingin! Yuk, coba dulu resep rendang berikut ini!
-                </p>
-                <a class="btn btn-primary mt-3" href="./page/rendangRecipe.html" role="button">Selengkapnya</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-    <!-- Footer -->
-    <footer class="py-3 my-4">
-      <ul class="nav justify-content-center border-bottom pb-3 mb-3">
-        <li class="nav-item"><a href="./index.html" class="nav-link px-2 text-muted">Home</a></li>
-        <li class="nav-item"><a href="./page/calories.html" class="nav-link px-2 text-muted">Calories</a></li>
-        <li class="nav-item"><a href="./page/recipe.html" class="nav-link px-2 text-muted">Recipe</a></li>
-      </ul>
-      <p class="text-center text-muted">© 2023 Hi!Cal</p>
-    </footer>
-  
-
-    <!-- js -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-kenU1KFdBIe4zVF0s0G1M5b4hcpxyD9F7jL+jjXkk+Q2h455rYXK/7HAuoJl+0I4" crossorigin="anonymous"></script>
-
-  </body>
+  <div data-hc="footer"></div>
+</body>
 </html>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jurnal makan — Hi!Cal</title>
+  <meta name="description" content="Catat makan harianmu, lihat total kalori, karbohidrat, protein, lemak, dan serat terhadap targetmu, lalu pantau tren 7 hari. Semua tersimpan di peramban kamu sendiri.">
+  <meta name="theme-color" content="#1d4a31">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <script>(function(){try{var t=JSON.parse(localStorage.getItem('hical.v2.theme')||'null');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}
+  /* font preloads over http(s) only: from file:// Chrome refuses a crossorigin preload (the @font-face rules still load) */
+  if(location.protocol!=='file:')['archivo-latin','jakarta-latin'].forEach(function(n){var l=document.createElement('link');l.rel='preload';l.as='font';l.type='font/woff2';l.crossOrigin='anonymous';l.href='assets/fonts/'+n+'.woff2';document.head.appendChild(l)})})()</script>
+  <link rel="stylesheet" href="assets/css/hical.css">
+  <link rel="stylesheet" href="assets/css/pages/jurnal.css">
+  <script defer src="assets/js/data-ref.js"></script>
+  <script defer src="assets/js/data-foods.js"></script>
+  <script defer src="assets/js/data-recipes.js"></script>
+  <script defer src="assets/js/core.js"></script>
+  <script defer src="assets/js/pages/jurnal.js"></script>
+</head>
+<body data-page="jurnal">
+  <div data-hc="header"></div>
+
+  <main id="main">
+    <div class="wrap">
+      <div class="page-head jr-head">
+        <div class="jr-head__text">
+          <p class="eyebrow">Jurnal makan</p>
+          <h1 class="display h2 jr-title" id="jr-title" tabindex="-1" data-title>Isi piringmu hari ini</h1>
+        </div>
+        <div class="daynav" role="group" aria-label="Pilih hari">
+          <div class="daynav__pill">
+            <button class="icon-btn" type="button" data-prev data-fk="prev" aria-label="Hari sebelumnya">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <p class="daynav__label">
+              <span class="daynav__rel" data-rel>Hari ini</span>
+              <span class="daynav__date" data-date></span>
+            </p>
+            <button class="icon-btn" type="button" data-next data-fk="next" aria-label="Hari berikutnya">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+          <button class="btn btn--sm daynav__today" type="button" data-go-today hidden>Ke hari ini</button>
+        </div>
+      </div>
+
+      <p class="visually-hidden" aria-live="polite" data-live></p>
+
+      <div class="jr">
+        <div class="jr-add">
+          <label class="jr-add__label" for="jr-q" data-add-label>Tambah makanan ke <strong>sarapan</strong></label>
+          <div class="search search--sm">
+            <div class="search__box">
+              <svg class="search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input class="search__input" id="jr-q" type="search" placeholder="Cari makanan atau resep…" data-hc-search enterkeyhint="search">
+              <span class="search__kbd" aria-hidden="true">/</span>
+              <button class="search__clear" type="button" aria-label="Hapus pencarian"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+          </div>
+        </div>
+
+        <section class="card jr-sum" aria-labelledby="sum-title" data-summary></section>
+
+        <div class="jr-main">
+          <div data-day></div>
+          <div class="jr-actions" data-actions hidden></div>
+        </div>
+
+        <div class="jr-label" data-label hidden></div>
+      </div>
+    </div>
+
+    <section class="section section--alt" aria-labelledby="week-title">
+      <div class="wrap">
+        <div class="section-head week-head">
+          <div class="section-head__text">
+            <p class="eyebrow">Tren energi</p>
+            <h2 class="display h3" id="week-title">7 hari terakhir</h2>
+          </div>
+          <p class="week-avg" data-week-avg></p>
+        </div>
+        <div class="week-card" data-week></div>
+      </div>
+    </section>
+
+    <section class="section section--tight" aria-labelledby="data-title">
+      <div class="wrap">
+        <div class="jr-data">
+          <h2 class="eyebrow" id="data-title">Data kamu</h2>
+          <div class="jr-data__grid">
+            <div class="jr-data__text">
+              <p class="title">Jurnal ini hanya tersimpan di peramban ini</p>
+              <p class="muted">Tidak ada akun dan tidak ada yang dikirim ke server. Unduh cadangan sebelum ganti perangkat atau menghapus data peramban, lalu pulihkan dari file itu kapan saja.</p>
+              <p class="small muted" data-data-stats></p>
+            </div>
+            <div class="jr-data__actions">
+              <button class="btn" type="button" data-export>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+                Unduh data (JSON)
+              </button>
+              <button class="btn" type="button" data-import>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg>
+                Pulihkan dari file
+              </button>
+              <label class="visually-hidden" for="jr-file">Pilih file cadangan Hi!Cal (.json)</label>
+              <input class="visually-hidden" id="jr-file" type="file" accept=".json,application/json" tabindex="-1" data-file>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="sheet" id="jr-confirm" aria-labelledby="jr-confirm-title" aria-describedby="jr-confirm-body">
+    <form method="dialog">
+      <div class="sheet__head">
+        <div>
+          <p class="eyebrow" data-confirm-eyebrow>Pulihkan dari file</p>
+          <h2 class="title jr-confirm__title" id="jr-confirm-title">Ganti data di peramban ini?</h2>
+        </div>
+        <button type="button" class="icon-btn" data-confirm-cancel aria-label="Tutup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="sheet__body" id="jr-confirm-body" data-confirm-body></div>
+      <div class="sheet__foot">
+        <button type="button" class="btn btn--ghost" data-confirm-cancel>Batal</button>
+        <button type="submit" class="btn btn--primary" data-confirm-ok>Ganti dengan isi file</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div data-hc="footer"></div>
+</body>
+</html>
